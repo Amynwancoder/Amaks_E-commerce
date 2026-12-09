@@ -55,6 +55,15 @@ function App() {
     localStorage.setItem('amaksCart', JSON.stringify(cart));
   }, [cart]);
 
+  useEffect(() => {
+  if (showCart) {
+    document.getElementById('shopping-cart')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    });
+  }
+}, [showCart]);
+
   const addToCart = (product) => {
     setCart(current => {
       const existing = current.find(item => item.id === product.id);
@@ -89,10 +98,71 @@ function App() {
     setCart(current => current.filter(item => item.id !== id));
   };
 
+
+const handleCheckout = async (e) => {
+  e.preventDefault();
+  setCheckoutMessage('');
+
+  const token = localStorage.getItem('amaksToken');
+
+  if (!token) {
+    setCheckoutMessage('Please log in before placing an order.');
+    return;
+  }
+
+  if (cart.length === 0) {
+    setCheckoutMessage('Your shopping cart is empty.');
+    return;
+  }
+
+  try {
+    setCheckoutLoading(true);
+
+    const response = await fetch(`${API}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        delivery_address: deliveryAddress,
+        items: cart.map(item => ({
+          product_id: item.id,
+          quantity: item.quantity
+        }))
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      setCheckoutMessage(data.message || 'Unable to place order.');
+      return;
+    }
+
+    setCheckoutMessage(
+      `Order #${data.orderId} placed successfully! Total: ₦${Number(data.totalAmount).toLocaleString()}`
+    );
+
+setCart([]);
+setDeliveryAddress('');
+
+  } catch (error) {
+    setCheckoutMessage('Unable to connect to the server.');
+  } finally {
+    setCheckoutLoading(false);
+  }
+};
+
+
   const cartTotal = cart.reduce(
     (total, item) => total + Number(item.retail_price) * item.quantity,
     0
   );
+
+const [deliveryAddress, setDeliveryAddress] = useState('');
+const [checkoutMessage, setCheckoutMessage] = useState('');
+const [checkoutLoading, setCheckoutLoading] = useState(false);
 
   const filteredProducts = selectedCategory
     ? products.filter(product =>
@@ -797,8 +867,9 @@ function App() {
         </div>
       </header>
 
-      {showCart && (
-  <section className="shopping-cart">
+ 
+{showCart && (
+  <section className="shopping-cart" id="shopping-cart">
     <div className="cart-heading">
       <h2>Your Shopping Cart</h2>
       <button onClick={() => setShowCart(false)}>Close ✕</button>
@@ -813,10 +884,15 @@ function App() {
             <div>
               <h3>{item.name}</h3>
               <p>₦{Number(item.retail_price).toLocaleString()}</p>
+
               <div className="quantity-controls">
-                <button onClick={() => changeCartQuantity(item.id, -1)}>−</button>
+                <button onClick={() => changeCartQuantity(item.id, -1)}>
+                  −
+                </button>
                 <span>{item.quantity}</span>
-                <button onClick={() => changeCartQuantity(item.id, 1)}>+</button>
+                <button onClick={() => changeCartQuantity(item.id, 1)}>
+                  +
+                </button>
               </div>
             </div>
 
@@ -828,13 +904,39 @@ function App() {
 
         <h3>Cart Total: ₦{cartTotal.toLocaleString()}</h3>
 
+        <form onSubmit={handleCheckout} className="checkout-form">
+          <h3>Delivery Details</h3>
+
+          <label htmlFor="deliveryAddress">
+            Delivery Address
+          </label>
+
+          <textarea
+            id="deliveryAddress"
+            value={deliveryAddress}
+            onChange={(e) => setDeliveryAddress(e.target.value)}
+            placeholder="Enter your full delivery address"
+            required
+          />
+
+          <button type="submit" disabled={checkoutLoading}>
+            {checkoutLoading ? 'Placing Order...' : 'Place Order'}
+          </button>
+        </form>
+
+        {checkoutMessage && (
+          <p className="checkout-message">{checkoutMessage}</p>
+        )}
+
         <a
           className="add-cart-btn"
           target="_blank"
           rel="noreferrer"
           href={`https://wa.me/2348036639924?text=${encodeURIComponent(
             `Hello Amaks Perfumery, I want to order:\n${cart.map(item =>
-              `${item.name} x ${item.quantity} = ₦${(Number(item.retail_price) * item.quantity).toLocaleString()}`
+              `${item.name} x ${item.quantity} = ₦${(
+                Number(item.retail_price) * item.quantity
+              ).toLocaleString()}`
             ).join('\n')}\nTotal: ₦${cartTotal.toLocaleString()}`
           )}`}
         >
@@ -844,6 +946,7 @@ function App() {
     )}
   </section>
 )}
+
 
       <main>
         <section className="hero" id="home">

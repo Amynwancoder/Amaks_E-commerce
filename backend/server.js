@@ -12,7 +12,9 @@ const PORT = process.env.PORT || 5000;
 const customersRoutes = require('./routes/customers');
 const statsRoutes = require('./routes/stats');
 
-app.use(cors());
+app.use(cors({
+  origin: process.env.FRONTEND_URL || "https://amaks-e-commerce.vercel.app",
+}));
 app.use(express.json());
 app.use('/api/products', productsRoutes);
 app.use('/api/auth', authRoutes);

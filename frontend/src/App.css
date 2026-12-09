@@ -918,3 +918,46 @@
     align-items: flex-start;
   }
 }
+
+.checkout-form {
+  margin-top: 25px;
+  padding: 20px;
+  background: #fff8f0;
+  border-radius: 12px;
+}
+
+.checkout-form h3 {
+  margin-bottom: 15px;
+  color: #7b3656;
+}
+
+.checkout-form label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.checkout-form textarea {
+  width: 100%;
+  min-height: 90px;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-family: inherit;
+  margin-bottom: 15px;
+}
+
+.checkout-form button {
+  width: 100%;
+  padding: 13px;
+  background: #7b3656;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.checkout-message {
+  margin-top: 15px;
+  font-weight: 600;
+}
