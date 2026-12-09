@@ -1,5 +1,8 @@
 {
-    "rewrites": [
+    "$schema": "https://vercel.sh",
+    "buildCommand" : "cd Amaks-Perfumery/frontend && npm run build",
+    "outputDirectory": "Amaks-Perfumery/frontend/dist",
+        "rewrites": [
             {
                 "source": "/(.*)",
                 "destination": "/index.html"
