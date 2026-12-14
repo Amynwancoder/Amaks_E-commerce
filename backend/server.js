@@ -17,7 +17,7 @@ const allowedOrigins = (
   process.env.FRONTEND_URL || 'https://amaks-e-commerce.vercel.app'
 )
   .split(',')
-  .map(origin => origin.trim())
+  .map(origin => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 if (process.env.VERCEL_URL) {
