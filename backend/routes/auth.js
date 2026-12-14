@@ -6,6 +6,29 @@ const db = require('../db');
 
 const router = express.Router();
 
+function buildAuthResponse(user) {
+  const token = jwt.sign(
+    {
+      id: user.id,
+      role: user.role
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '1d' }
+  );
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      full_name: user.full_name,
+      email: user.email,
+      role: user.role,
+      customer_type: user.customer_type,
+      wholesale_approved: user.wholesale_approved
+    }
+  };
+}
+
 // USER REGISTRATION
 router.post('/register', async (req, res) => {
   try {
@@ -41,23 +64,36 @@ router.post('/register', async (req, res) => {
 
     const type = customer_type === 'wholesale' ? 'wholesale' : 'retail';
 
+    const cleanName = full_name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
     const [result] = await db.query(
       `INSERT INTO users
       (full_name, email, phone, password_hash, customer_type)
       VALUES (?, ?, ?, ?, ?)`,
       [
-        full_name.trim(),
-        email.trim().toLowerCase(),
+        cleanName,
+        cleanEmail,
         phone || null,
         password_hash,
         type
       ]
     );
 
+    const authData = buildAuthResponse({
+      id: result.insertId,
+      full_name: cleanName,
+      email: cleanEmail,
+      role: 'customer',
+      customer_type: type,
+      wholesale_approved: false
+    });
+
     res.status(201).json({
       success: true,
       message: 'Registration successful!',
-      userId: result.insertId
+      userId: result.insertId,
+      ...authData
     });
 
   } catch (error) {
@@ -107,27 +143,12 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      {
-        id: user.id,
-        role: user.role
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: '1d' }
-    );
+    const authData = buildAuthResponse(user);
 
     res.json({
       success: true,
       message: 'Login successful!',
-      token,
-      user: {
-        id: user.id,
-        full_name: user.full_name,
-        email: user.email,
-        role: user.role,
-        customer_type: user.customer_type,
-        wholesale_approved: user.wholesale_approved
-      }
+      ...authData
     });
 
   } catch (error) {

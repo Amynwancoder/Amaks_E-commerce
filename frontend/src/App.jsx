@@ -2,7 +2,7 @@
 import './App.css';
 import { useEffect, useState } from 'react';
 
-const API = 'import.meta.env.VITE_API_URL || http://localhost:5000/api';
+const API = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
 const path = window.location.pathname;
 
 function App() {
@@ -31,6 +31,11 @@ function App() {
   const [adminCustomers, setAdminCustomers] = useState([]);
   const [customerLoading, setCustomerLoading] = useState(false);
   const [customerMessage, setCustomerMessage] = useState('');
+  const [myOrders, setMyOrders] = useState([]);
+  const [myOrdersLoading, setMyOrdersLoading] = useState(
+    () => path === '/dashboard' && Boolean(user) && user.role !== 'admin'
+  );
+  const [myOrdersError, setMyOrdersError] = useState('');
 
   const [form, setForm] = useState({
     full_name: '',
@@ -234,6 +239,15 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
       }
 
       if (isRegister) {
+        if (data.token && data.user) {
+          localStorage.setItem('amaksToken', data.token);
+          localStorage.setItem('amaksUser', JSON.stringify(data.user));
+          window.location.href = data.user.role === 'admin'
+            ? '/admin/dashboard'
+            : '/dashboard';
+          return;
+        }
+
         setMessage('Registration successful! You can now log in.');
         setForm({
           full_name: '',
@@ -247,11 +261,6 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
 
       if (isAdminLogin && data.user.role !== 'admin') {
         throw new Error('This account is not authorized as an administrator.');
-      }
-
-      if (!isAdminLogin && data.user.role === 'admin') {
-        window.location.href = '/admin/dashboard';
-        return;
       }
 
       localStorage.setItem('amaksToken', data.token);
@@ -276,7 +285,7 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
   const loadAdminProducts = async () => {
     try {
       setProductLoading(true);
-      const response = await fetch('http://localhost:5000/api/products');
+      const response = await fetch(`${API}/products`);
       const data = await response.json();
 
       if (data.success) {
@@ -301,8 +310,8 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
 
     const token = localStorage.getItem('amaksToken');
     const url = editingProduct
-      ? `http://localhost:5000/api/products/${editingProduct}`
-      : 'http://localhost:5000/api/products';
+      ? `${API}/products/${editingProduct}`
+      : `${API}/products`;
 
     try {
       const response = await fetch(url, {
@@ -361,7 +370,7 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/products/${id}`,
+        `${API}/products/${id}`,
         {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` }
@@ -382,7 +391,7 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
 
       const token = localStorage.getItem('amaksToken');
 
-      const response = await fetch('http://localhost:5000/api/orders', {
+      const response = await fetch(`${API}/orders`, {
         headers: {
           Authorization: `Bearer ${token}`
         }
@@ -413,7 +422,7 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/orders/${orderId}/status`,
+        `${API}/orders/${orderId}/status`,
         {
           method: 'PUT',
           headers: {
@@ -440,7 +449,7 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
     try {
       setCustomerLoading(true);
 
-      const response = await fetch('http://localhost:5000/api/customers', {
+      const response = await fetch(`${API}/customers`, {
         headers: {
           Authorization: `Bearer ${localStorage.getItem('amaksToken')}`
         }
@@ -468,7 +477,7 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
 
   const loadDashboardStats = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/stats', {
+      const response = await fetch(`${API}/stats`, {
         headers: {
           Authorization: `Bearer ${localStorage.getItem('amaksToken')}`
         }
@@ -489,6 +498,149 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
       loadDashboardStats();
     }
   }, [path, user]);
+
+  useEffect(() => {
+    if (path !== '/dashboard' || !user || user.role === 'admin') return;
+
+    const token = localStorage.getItem('amaksToken');
+    if (!token) return;
+
+    let cancelled = false;
+
+    fetch(`${API}/orders/my-orders`, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Unable to load your orders.');
+        }
+        if (!cancelled) {
+          setMyOrdersError('');
+          setMyOrders(data.orders || []);
+        }
+      })
+      .catch(err => {
+        if (!cancelled) {
+          setMyOrdersError(err.message || 'Could not connect to the server.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setMyOrdersLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // CUSTOMER DASHBOARD
+  if (path === '/dashboard') {
+    if (!user) {
+      return (
+        <div className="auth-page">
+          <div className="auth-card">
+            <a href="/" className="auth-brand">AMAKS <span>PERFUMERY</span></a>
+            <h2>Sign In Required</h2>
+            <p>Please log in or create an account to view your dashboard.</p>
+            <a className="auth-submit" href="/login">Login</a>
+            <p className="auth-switch">
+              Don&apos;t have an account? <a href="/register">Register</a>
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (user.role === 'admin') {
+      return (
+        <div className="auth-page">
+          <div className="auth-card">
+            <h2>Administrator Account</h2>
+            <p>Continue to the administration dashboard.</p>
+            <a className="auth-submit" href="/admin/dashboard">Go to Admin Dashboard</a>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="admin-page">
+        <header className="admin-header">
+          <a href="/" className="logo">AMAKS <span>PERFUMERY</span></a>
+          <div className="nav-actions">
+            <a className="cart-btn" href="/">Shop</a>
+            <button className="cart-btn" onClick={logout}>Logout</button>
+          </div>
+        </header>
+
+        <main className="admin-content">
+          <p className="eyebrow">CUSTOMER DASHBOARD</p>
+          <h1>Welcome, {user.full_name}</h1>
+
+          <div className="admin-grid">
+            <div className="admin-card">
+              <h3>Account Type</h3>
+              <h2>{user.customer_type === 'wholesale' ? 'Wholesale' : 'Retail'}</h2>
+            </div>
+
+            <div className="admin-card">
+              <h3>Account Status</h3>
+              <h2>
+                {user.customer_type === 'wholesale'
+                  ? (user.wholesale_approved ? 'Approved' : 'Pending')
+                  : 'Active'}
+              </h2>
+            </div>
+
+            <div className="admin-card">
+              <h3>My Orders</h3>
+              <h2>{myOrders.length}</h2>
+            </div>
+          </div>
+
+          <section className="admin-card">
+            <h2>Account Details</h2>
+            <p>Email: {user.email}</p>
+            <p>
+              Ready to explore our fragrances?{' '}
+              <a href="/#shop">Browse the collection</a>
+            </p>
+          </section>
+
+          <section className="admin-card">
+            <h2>My Orders ({myOrders.length})</h2>
+
+            {myOrdersError && <p className="auth-error">{myOrdersError}</p>}
+
+            {myOrdersLoading ? (
+              <p>Loading your orders...</p>
+            ) : myOrders.length === 0 ? (
+              <p>You have not placed any orders yet.</p>
+            ) : (
+              <div className="admin-product-list">
+                {myOrders.map(order => (
+                  <div className="admin-product" key={order.id}>
+                    <div>
+                      <h3>Order #{order.id}</h3>
+                      <p>Status: {order.order_status}</p>
+                      <p>Delivery Address: {order.delivery_address}</p>
+                      <p>Total: ₦{Number(order.total_amount).toLocaleString()}</p>
+                      <p>Date: {new Date(order.created_at).toLocaleDateString()}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
+    );
+  }
 
 
 
@@ -844,11 +996,12 @@ const [checkoutLoading, setCheckoutLoading] = useState(false);
           {user ? (
             <>
               <span>Hi, {user.full_name.split(' ')[0]}</span>
-              {user.role === 'admin' && (
-                <a className="cart-btn" href="/admin/dashboard">
-                  Dashboard
-                </a>
-              )}
+              <a
+                className="cart-btn"
+                href={user.role === 'admin' ? '/admin/dashboard' : '/dashboard'}
+              >
+                Dashboard
+              </a>
               <button className="cart-btn" onClick={logout}>Logout</button>
             </>
           ) : (

@@ -196,6 +196,27 @@ router.post('/', verifyToken, async (req, res) => {
 });
 
 
+// GET LOGGED-IN CUSTOMER'S OWN ORDERS
+router.get('/my-orders', verifyToken, async (req, res) => {
+  try {
+    const [orders] = await db.query(
+      `SELECT id, total_amount, delivery_address, order_status, created_at
+       FROM orders
+       WHERE user_id = ?
+       ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+
+    res.json({ success: true, orders });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+
 // GET ALL ORDERS - ADMIN ONLY
 router.get('/', verifyToken, adminOnly, async (req, res) => {
   try {

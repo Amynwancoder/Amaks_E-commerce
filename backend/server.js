@@ -2,6 +2,7 @@
 const express = require('express');
 const cors = require('cors');
 const db = require('./db');
+const { initDatabase } = require('./initDb');
 require('dotenv').config();
 const productsRoutes = require('./routes/products');
 const authRoutes = require('./routes/auth');
@@ -12,8 +13,24 @@ const PORT = process.env.PORT || 5000;
 const customersRoutes = require('./routes/customers');
 const statsRoutes = require('./routes/stats');
 
+const allowedOrigins = (
+  process.env.FRONTEND_URL || 'https://amaks-e-commerce.vercel.app'
+)
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
+if (process.env.NODE_ENV !== 'production') {
+  allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
+}
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || "https://amaks-e-commerce.vercel.app",
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  }
 }));
 app.use(express.json());
 app.use('/api/products', productsRoutes);
@@ -49,6 +66,17 @@ app.get('/api/test-db', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Amaks server running on port ${PORT}`);
-});
+async function startServer() {
+  try {
+    await initDatabase();
+    console.log('Database tables verified/ready.');
+  } catch (error) {
+    console.error('Database initialization warning:', error.message);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Amaks server running on port ${PORT}`);
+  });
+}
+
+startServer();
