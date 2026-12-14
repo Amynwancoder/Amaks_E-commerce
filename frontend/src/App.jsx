@@ -2,7 +2,10 @@
 import './App.css';
 import { useEffect, useState } from 'react';
 
-const API = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+const API = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api')
+).replace(/\/+$/, '');
 const path = window.location.pathname;
 
 function App() {

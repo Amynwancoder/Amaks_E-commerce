@@ -20,6 +20,10 @@ const allowedOrigins = (
   .map(origin => origin.trim())
   .filter(Boolean);
 
+if (process.env.VERCEL_URL) {
+  allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
+}
+
 if (process.env.NODE_ENV !== 'production') {
   allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
 }
@@ -33,6 +37,27 @@ app.use(cors({
   }
 }));
 app.use(express.json());
+
+let initPromise = null;
+
+function ensureDatabaseReady() {
+  if (!initPromise) {
+    initPromise = initDatabase()
+      .then(() => {
+        console.log('Database tables verified/ready.');
+      })
+      .catch((error) => {
+        initPromise = null;
+        console.error('Database initialization warning:', error.message);
+      });
+  }
+  return initPromise;
+}
+
+app.use('/api', async (req, res, next) => {
+  await ensureDatabaseReady();
+  next();
+});
 app.use('/api/products', productsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/stats', statsRoutes);
@@ -66,17 +91,12 @@ app.get('/api/test-db', async (req, res) => {
   }
 });
 
-async function startServer() {
-  try {
-    await initDatabase();
-    console.log('Database tables verified/ready.');
-  } catch (error) {
-    console.error('Database initialization warning:', error.message);
-  }
-
-  app.listen(PORT, () => {
-    console.log(`Amaks server running on port ${PORT}`);
+if (require.main === module) {
+  ensureDatabaseReady().then(() => {
+    app.listen(PORT, () => {
+      console.log(`Amaks server running on port ${PORT}`);
+    });
   });
 }
 
-startServer();
+module.exports = app;
