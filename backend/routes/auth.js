@@ -2,11 +2,16 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const db = require('../db');
+const db = require('../config/db');
+const { verifyToken } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
 function buildAuthResponse(user) {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('Server configuration error: JWT_SECRET is not set.');
+  }
+
   const token = jwt.sign(
     {
       id: user.id,
@@ -29,8 +34,19 @@ function buildAuthResponse(user) {
   };
 }
 
+function requireJwtSecret(req, res, next) {
+  if (!process.env.JWT_SECRET) {
+    return res.status(503).json({
+      success: false,
+      message: 'Authentication is not configured.'
+    });
+  }
+
+  next();
+}
+
 // USER REGISTRATION
-router.post('/register', async (req, res) => {
+router.post('/register', requireJwtSecret, async (req, res) => {
   try {
     const { full_name, email, phone, password, customer_type } = req.body;
 
@@ -106,7 +122,7 @@ router.post('/register', async (req, res) => {
 });
 
 // USER LOGIN
-router.post('/login', async (req, res) => {
+router.post('/login', requireJwtSecret, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -156,6 +172,31 @@ router.post('/login', async (req, res) => {
       success: false,
       message: 'Login failed.',
       error: error.message
+    });
+  }
+});
+
+// CURRENT LOGGED-IN USER
+router.get('/me', verifyToken, async (req, res) => {
+  try {
+    const [users] = await db.query(
+      `SELECT id, full_name, email, phone, role, customer_type, wholesale_approved
+       FROM users WHERE id = ?`,
+      [req.user.id]
+    );
+
+    if (users.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found.'
+      });
+    }
+
+    res.json({ success: true, user: users[0] });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
     });
   }
 });

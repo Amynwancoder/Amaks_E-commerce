@@ -4,5 +4,6 @@ node_modules/
 .env.*
 !.env.example
 dist/
-build/backend/resetAdminPassword.js
+build/
+.DS_Store
 backend/resetAdminPassword.js

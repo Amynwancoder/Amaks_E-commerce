@@ -686,6 +686,7 @@
 }
 
 .product-form input,
+.product-form select,
 .product-form textarea {
   width: 100%;
   padding: 13px;

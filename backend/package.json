@@ -5,8 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "init-db": "node initDb.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "init-db": "node config/initDb.js",
+    "seed": "node config/seedDb.js",
+    "test": "node --test test/server.test.js"
   },
   "keywords": [],
   "author": "",

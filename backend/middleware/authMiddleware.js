@@ -12,6 +12,13 @@ function verifyToken(req, res, next) {
   }
 
   try {
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        success: false,
+        message: 'Server configuration error: JWT_SECRET is not set.'
+      });
+    }
+
     const token = authHeader.split(' ')[1];
 
     req.user = jwt.verify(token, process.env.JWT_SECRET);
