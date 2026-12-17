@@ -1,4 +1,8 @@
 import { formatNaira, getEffectivePrice } from '../utils/pricing';
+import {
+  getFallbackProductImage,
+  resolveProductImage
+} from '../utils/productImage';
 
 export default function ProductModal({ product, user, onClose, onAddToCart }) {
   if (!product) return null;
@@ -6,6 +10,8 @@ export default function ProductModal({ product, user, onClose, onAddToCart }) {
   const unitPrice = getEffectivePrice(product, user);
   const stock = Number(product.stock_quantity ?? 0);
   const inStock = stock > 0;
+  const imageSrc = resolveProductImage(product);
+  const fallbackSrc = getFallbackProductImage(product);
 
   return (
     <div
@@ -27,15 +33,17 @@ export default function ProductModal({ product, user, onClose, onAddToCart }) {
           ✕
         </button>
 
-        {product.image_url ? (
-          <div className="modal-image-wrap">
-            <img src={product.image_url} alt={product.name} />
-          </div>
-        ) : (
-          <div className="modal-image-wrap modal-image-placeholder">
-            <span>{product.brand || 'AMAKS PERFUMERY'}</span>
-          </div>
-        )}
+        <div className="modal-image-wrap">
+          <img
+            src={imageSrc}
+            alt={product.name}
+            onError={(e) => {
+              if (e.currentTarget.src !== fallbackSrc) {
+                e.currentTarget.src = fallbackSrc;
+              }
+            }}
+          />
+        </div>
 
         <div className="modal-details">
           <span className="product-category-pill">

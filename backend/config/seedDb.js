@@ -11,7 +11,8 @@ const SAMPLE_PRODUCTS = [
     size: '100ml',
     retail_price: 28500,
     wholesale_price: 23000,
-    stock_quantity: 25
+    stock_quantity: 25,
+    image_url: '/images/products/for-her.jpg'
   },
   {
     category: 'For Her',
@@ -21,7 +22,8 @@ const SAMPLE_PRODUCTS = [
     size: '50ml',
     retail_price: 21000,
     wholesale_price: 17000,
-    stock_quantity: 18
+    stock_quantity: 18,
+    image_url: '/images/products/for-her.jpg'
   },
   {
     category: 'For Him',
@@ -31,7 +33,8 @@ const SAMPLE_PRODUCTS = [
     size: '100ml',
     retail_price: 34000,
     wholesale_price: 27500,
-    stock_quantity: 20
+    stock_quantity: 20,
+    image_url: '/images/products/for-him.jpg'
   },
   {
     category: 'For Him',
@@ -41,7 +44,8 @@ const SAMPLE_PRODUCTS = [
     size: '100ml',
     retail_price: 26500,
     wholesale_price: 21500,
-    stock_quantity: 30
+    stock_quantity: 30,
+    image_url: '/images/products/for-him.jpg'
   },
   {
     category: 'Unisex',
@@ -51,7 +55,8 @@ const SAMPLE_PRODUCTS = [
     size: '100ml',
     retail_price: 38000,
     wholesale_price: 31000,
-    stock_quantity: 15
+    stock_quantity: 15,
+    image_url: '/images/products/unisex.jpg'
   },
   {
     category: 'Unisex',
@@ -61,7 +66,8 @@ const SAMPLE_PRODUCTS = [
     size: '75ml',
     retail_price: 24000,
     wholesale_price: 19500,
-    stock_quantity: 22
+    stock_quantity: 22,
+    image_url: '/images/products/unisex.jpg'
   },
   {
     category: 'Perfume Oils',
@@ -71,7 +77,8 @@ const SAMPLE_PRODUCTS = [
     size: '15ml',
     retail_price: 12500,
     wholesale_price: 9500,
-    stock_quantity: 40
+    stock_quantity: 40,
+    image_url: '/images/products/perfume-oil.jpg'
   },
   {
     category: 'Perfume Oils',
@@ -81,7 +88,8 @@ const SAMPLE_PRODUCTS = [
     size: '25ml',
     retail_price: 16500,
     wholesale_price: 13000,
-    stock_quantity: 32
+    stock_quantity: 32,
+    image_url: '/images/products/perfume-oil.jpg'
   },
   {
     category: 'Body Mists',
@@ -91,7 +99,8 @@ const SAMPLE_PRODUCTS = [
     size: '250ml',
     retail_price: 9500,
     wholesale_price: 7500,
-    stock_quantity: 45
+    stock_quantity: 45,
+    image_url: '/images/products/body-mist.jpg'
   },
   {
     category: 'Body Mists',
@@ -101,7 +110,8 @@ const SAMPLE_PRODUCTS = [
     size: '250ml',
     retail_price: 9500,
     wholesale_price: 7500,
-    stock_quantity: 38
+    stock_quantity: 38,
+    image_url: '/images/products/body-mist.jpg'
   },
   {
     category: 'Gift Sets',
@@ -111,7 +121,8 @@ const SAMPLE_PRODUCTS = [
     size: '4 x 15ml',
     retail_price: 32000,
     wholesale_price: 26000,
-    stock_quantity: 14
+    stock_quantity: 14,
+    image_url: '/images/products/gift-set.jpg'
   },
   {
     category: 'Gift Sets',
@@ -121,7 +132,8 @@ const SAMPLE_PRODUCTS = [
     size: '2 x 50ml',
     retail_price: 45000,
     wholesale_price: 37000,
-    stock_quantity: 12
+    stock_quantity: 12,
+    image_url: '/images/products/gift-set.jpg'
   }
 ];
 
@@ -143,11 +155,18 @@ async function seedDatabase() {
     }
 
     const [existing] = await db.query(
-      'SELECT id FROM products WHERE name = ? LIMIT 1',
+      'SELECT id, image_url FROM products WHERE name = ? LIMIT 1',
       [item.name]
     );
 
     if (existing.length > 0) {
+      const currentUrl = existing[0].image_url || '';
+      if (!currentUrl || currentUrl.includes('bing.com/images/search')) {
+        await db.query('UPDATE products SET image_url = ? WHERE id = ?', [
+          item.image_url,
+          existing[0].id
+        ]);
+      }
       skippedProducts += 1;
       continue;
     }
@@ -166,7 +185,7 @@ async function seedDatabase() {
         item.retail_price,
         item.wholesale_price,
         item.stock_quantity,
-        null
+        item.image_url
       ]
     );
     insertedProducts += 1;

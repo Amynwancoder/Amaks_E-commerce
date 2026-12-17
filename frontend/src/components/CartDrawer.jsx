@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { formatNaira, getEffectivePrice } from '../utils/pricing';
+import {
+  getFallbackProductImage,
+  resolveProductImage
+} from '../utils/productImage';
 
 const PAYMENT_OPTIONS = [
   {
@@ -182,11 +186,16 @@ export default function CartDrawer({
                   return (
                     <div className="cart-item" key={item.id}>
                       <div className="cart-item-thumb">
-                        {item.image_url ? (
-                          <img src={item.image_url} alt={item.name} />
-                        ) : (
-                          <span>{item.name.slice(0, 2).toUpperCase()}</span>
-                        )}
+                        <img
+                          src={resolveProductImage(item)}
+                          alt={item.name}
+                          onError={(e) => {
+                            const fallback = getFallbackProductImage(item);
+                            if (e.currentTarget.src !== fallback) {
+                              e.currentTarget.src = fallback;
+                            }
+                          }}
+                        />
                       </div>
 
                       <div className="cart-item-details">

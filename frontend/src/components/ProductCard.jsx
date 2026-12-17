@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { formatNaira, getEffectivePrice } from '../utils/pricing';
+import {
+  getFallbackProductImage,
+  resolveProductImage
+} from '../utils/productImage';
 
 export default function ProductCard({
   product,
@@ -7,26 +11,23 @@ export default function ProductCard({
   onSelectProduct,
   onAddToCart
 }) {
-  const [imageError, setImageError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState('');
   const unitPrice = getEffectivePrice(product, user);
   const stock = Number(product.stock_quantity ?? 0);
   const inStock = stock > 0;
 
+  const preferredSrc = resolveProductImage(product);
+  const fallbackSrc = getFallbackProductImage(product);
+  const imageSrc = failedSrc === preferredSrc ? fallbackSrc : preferredSrc;
+
   return (
     <article className="product-card">
       <div className="product-image">
-        {product.image_url && !imageError ? (
-          <img
-            src={product.image_url}
-            alt={product.name}
-            onError={() => setImageError(true)}
-          />
-        ) : (
-          <div className="product-placeholder">
-            <span>{product.brand || 'AMAKS'}</span>
-            <small>{product.category_name || 'Fragrance'}</small>
-          </div>
-        )}
+        <img
+          src={imageSrc}
+          alt={product.name}
+          onError={() => setFailedSrc(imageSrc)}
+        />
       </div>
 
       <div className="product-card-body">

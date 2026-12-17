@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { formatNaira } from '../utils/pricing';
+import {
+  getFallbackProductImage,
+  resolveProductImage
+} from '../utils/productImage';
 import { getStoredToken } from '../utils/storage';
 
 const EMPTY_PRODUCT = {
@@ -775,14 +779,16 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
                           <td>
                             <div className="admin-table-product">
                               <div className="admin-table-thumb">
-                                {product.image_url ? (
-                                  <img
-                                    src={product.image_url}
-                                    alt={product.name}
-                                  />
-                                ) : (
-                                  <span>{product.name.slice(0, 2).toUpperCase()}</span>
-                                )}
+                                <img
+                                  src={resolveProductImage(product)}
+                                  alt={product.name}
+                                  onError={(e) => {
+                                    const fallback = getFallbackProductImage(product);
+                                    if (e.currentTarget.src !== fallback) {
+                                      e.currentTarget.src = fallback;
+                                    }
+                                  }}
+                                />
                               </div>
                               <div>
                                 <strong>{product.name}</strong>
