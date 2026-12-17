@@ -1,7 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { formatNaira } from '../utils/pricing';
 import { getStoredToken } from '../utils/storage';
+
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'orders', label: 'Orders' },
+  { id: 'payment', label: 'Payment & Delivery' },
+  { id: 'account', label: 'Account' }
+];
+
+const ORDER_STATUSES = [
+  'pending',
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled'
+];
 
 const PAYMENT_METHOD_LABELS = {
   bank_transfer: 'Bank Transfer',
@@ -12,8 +28,9 @@ const PAYMENT_METHOD_LABELS = {
 const PAYMENT_STATUS_LABELS = {
   paid: 'Paid',
   awaiting_verification: 'Awaiting Verification',
-  pending: 'Pending Payment',
-  pay_on_delivery: 'Pay on Delivery'
+  pending: 'Pending',
+  pay_on_delivery: 'Pay on Delivery',
+  refunded: 'Refunded'
 };
 
 export default function CustomerDashboard({
@@ -22,11 +39,17 @@ export default function CustomerDashboard({
   onNavigate,
   onUserUpdate
 }) {
+  const [activeTab, setActiveTab] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   const [myOrders, setMyOrders] = useState([]);
   const [myOrdersLoading, setMyOrdersLoading] = useState(
     () => Boolean(user && user.role !== 'admin' && getStoredToken())
   );
   const [myOrdersError, setMyOrdersError] = useState('');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderFilter, setOrderFilter] = useState('all');
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
   const [paymentDraft, setPaymentDraft] = useState({});
   const [profileSaving, setProfileSaving] = useState(false);
@@ -143,6 +166,22 @@ export default function CustomerDashboard({
     }
   };
 
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return myOrders.filter((order) => {
+      const matchesStatus =
+        orderFilter === 'all' || order.order_status === orderFilter;
+      const matchesSearch =
+        !q ||
+        String(order.id).includes(q) ||
+        order.delivery_address?.toLowerCase().includes(q) ||
+        order.items?.some((item) =>
+          item.product_name?.toLowerCase().includes(q)
+        );
+      return matchesStatus && matchesSearch;
+    });
+  }, [myOrders, orderFilter, orderSearch]);
+
   if (!user) {
     return (
       <div className="auth-page">
@@ -151,13 +190,13 @@ export default function CustomerDashboard({
             AMAKS <span>PERFUMERY</span>
           </a>
           <h2>Sign In Required</h2>
-          <p>Please log in or create an account to view your dashboard.</p>
+          <p>Sign in to view your orders, payment details, and account status.</p>
           <a
             className="auth-submit"
             href="/login"
             onClick={(e) => handleNav(e, '/login')}
           >
-            Login
+            Sign In
           </a>
           <p className="auth-switch">
             Don&apos;t have an account?{' '}
@@ -177,10 +216,8 @@ export default function CustomerDashboard({
           <a href="/" className="auth-brand" onClick={(e) => handleNav(e, '/')}>
             AMAKS <span>PERFUMERY</span>
           </a>
-          <h2>Customer Dashboard</h2>
-          <p>
-            This dashboard is reserved for retail and wholesale customers.
-          </p>
+          <h2>Customer Account</h2>
+          <p>This area is reserved for retail and wholesale shoppers.</p>
           <a
             className="auth-submit"
             href="/"
@@ -197,344 +234,673 @@ export default function CustomerDashboard({
     .filter((order) => order.order_status !== 'cancelled')
     .reduce((sum, order) => sum + Number(order.total_amount || 0), 0);
 
+  const activeOrdersCount = myOrders.filter(
+    (order) =>
+      order.order_status !== 'delivered' && order.order_status !== 'cancelled'
+  ).length;
+
+  const accountStatusText =
+    user.customer_type === 'wholesale'
+      ? user.wholesale_approved
+        ? 'Approved'
+        : 'Pending Approval'
+      : 'Active';
+
+  const activeTitle =
+    NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Overview';
+
   return (
-    <div className="admin-page">
-      <header className="admin-header">
-        <div className="admin-header-inner">
+    <div className="admin-shell">
+      {sidebarOpen && (
+        <div
+          className="admin-sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <aside className={`admin-sidebar${sidebarOpen ? ' open' : ''}`}>
+        <div className="admin-sidebar-top">
           <a href="/" className="logo" onClick={(e) => handleNav(e, '/')}>
             AMAKS <span>PERFUMERY</span>
           </a>
-          <div className="nav-actions">
+          <button
+            type="button"
+            className="admin-sidebar-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close menu"
+          >
+            ✕
+          </button>
+        </div>
+
+        <nav className="admin-nav" aria-label="Account sections">
+          {NAV_ITEMS.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={`admin-nav-item${activeTab === item.id ? ' active' : ''}`}
+              onClick={() => {
+                setActiveTab(item.id);
+                setSidebarOpen(false);
+              }}
+            >
+              <span>{item.label}</span>
+              {item.id === 'orders' && activeOrdersCount > 0 && (
+                <span className="admin-nav-badge">{activeOrdersCount}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="admin-sidebar-footer">
+          <div className="admin-user-chip">
+            <strong>{user.full_name}</strong>
+            <span>{user.email}</span>
+          </div>
+
+          <a
+            className="admin-side-link"
+            href="/"
+            onClick={(e) => handleNav(e, '/')}
+          >
+            Browse Storefront
+          </a>
+
+          <button
+            type="button"
+            className="admin-logout-btn"
+            onClick={onLogout}
+          >
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      <div className="admin-workspace">
+        <header className="admin-topbar">
+          <div className="admin-topbar-left">
+            <button
+              type="button"
+              className="admin-menu-toggle"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
+            >
+              ☰
+            </button>
+            <h1>{activeTitle}</h1>
+          </div>
+
+          <div className="admin-topbar-actions">
             <a
-              className="nav-pill-btn nav-pill-outline"
+              className="cart-btn"
               href="/"
               onClick={(e) => handleNav(e, '/')}
             >
               Shop Collection
             </a>
-            <button type="button" className="cart-btn" onClick={onLogout}>
-              Logout
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="admin-content">
-        <div className="dashboard-header-row">
-          <div>
-            <h1>{user.full_name}</h1>
-          </div>
-          <a
-            className="shop-btn"
-            href="/"
-            onClick={(e) => handleNav(e, '/')}
-          >
-            Browse Fragrances
-          </a>
-        </div>
-
-        <div className="admin-grid">
-          <div className="admin-card">
-            <h3>Account Type</h3>
-            <h2>{user.customer_type === 'wholesale' ? 'Wholesale' : 'Retail'}</h2>
-          </div>
-
-          <div className="admin-card">
-            <h3>Account Status</h3>
-            <h2>
-              {user.customer_type === 'wholesale'
-                ? user.wholesale_approved
-                  ? 'Approved'
-                  : 'Pending'
-                : 'Active'}
-            </h2>
-          </div>
-
-          <div className="admin-card">
-            <h3>My Orders</h3>
-            <h2>{myOrders.length}</h2>
-          </div>
-
-          <div className="admin-card">
-            <h3>Total Purchases</h3>
-            <h2>{formatNaira(totalSpent)}</h2>
-          </div>
-        </div>
-
-        <div className="dashboard-two-col">
-          <section className="admin-card">
-            <h2>Account Overview</h2>
-            <div className="account-details-list">
-              <div>
-                <span>Full Name</span>
-                <strong>{user.full_name}</strong>
+        <main className="admin-main">
+          {activeTab === 'overview' && (
+            <>
+              <div className="admin-kpi-grid">
+                <div className="admin-kpi-card">
+                  <span>Total Purchases</span>
+                  <strong>{formatNaira(totalSpent)}</strong>
+                  <small>Excludes cancelled orders</small>
+                </div>
+                <div className="admin-kpi-card">
+                  <span>My Orders</span>
+                  <strong>{myOrders.length}</strong>
+                  <small>{activeOrdersCount} in progress</small>
+                </div>
+                <div className="admin-kpi-card">
+                  <span>Account Type</span>
+                  <strong className="customer-cap-value">
+                    {user.customer_type === 'wholesale' ? 'Wholesale' : 'Retail'}
+                  </strong>
+                  <small>Pricing tier</small>
+                </div>
+                <div className="admin-kpi-card">
+                  <span>Account Status</span>
+                  <strong>{accountStatusText}</strong>
+                  <small>Membership status</small>
+                </div>
               </div>
-              <div>
-                <span>Email Address</span>
-                <strong>{user.email}</strong>
-              </div>
-              <div>
-                <span>Phone Number</span>
-                <strong>{user.phone || 'Not provided yet'}</strong>
-              </div>
-              <div>
-                <span>Preferred Payment</span>
-                <strong>
-                  {PAYMENT_METHOD_LABELS[
-                    user.preferred_payment_method || 'bank_transfer'
-                  ] || 'Bank Transfer'}
-                </strong>
-              </div>
-              <div>
-                <span>Saved Card</span>
-                <strong>
-                  {user.card_last4
-                    ? `${user.card_brand || 'Card'} •••• ${user.card_last4}`
-                    : 'No card saved'}
-                </strong>
-              </div>
-              <div>
-                <span>Default Address</span>
-                <strong>
-                  {user.default_delivery_address || 'Not provided yet'}
-                </strong>
-              </div>
-            </div>
-          </section>
 
-          <section className="admin-card">
-            <h2>Payment &amp; Delivery Information</h2>
-            <p className="dashboard-section-sub">
-              Keep your checkout details up to date for faster ordering.
-            </p>
+              <div className="admin-overview-grid">
+                <section className="admin-panel">
+                  <div className="admin-panel-head">
+                    <h2>Recent Orders</h2>
+                    <button
+                      type="button"
+                      className="admin-link-btn"
+                      onClick={() => setActiveTab('orders')}
+                    >
+                      View all →
+                    </button>
+                  </div>
 
-            {profileMessage.text && (
-              <p
-                className={
-                  profileMessage.type === 'success'
-                    ? 'auth-success'
-                    : 'auth-error'
-                }
-              >
-                {profileMessage.text}
-              </p>
-            )}
+                  {myOrdersError && <p className="auth-error">{myOrdersError}</p>}
 
-            <form
-              onSubmit={handleSavePaymentProfile}
-              className="dashboard-payment-form"
-            >
-              <div className="checkout-field">
-                <label htmlFor="profilePhone">Phone Number</label>
+                  {myOrdersLoading ? (
+                    <p className="admin-empty-text">Loading your orders...</p>
+                  ) : myOrders.length === 0 ? (
+                    <p className="admin-empty-text">
+                      No orders placed yet.{' '}
+                      <a href="/" onClick={(e) => handleNav(e, '/')}>
+                        Browse fragrances
+                      </a>
+                    </p>
+                  ) : (
+                    <div className="admin-table-wrap">
+                      <table className="admin-table">
+                        <thead>
+                          <tr>
+                            <th>Order</th>
+                            <th>Date</th>
+                            <th>Total</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {myOrders.slice(0, 6).map((order) => (
+                            <tr
+                              key={order.id}
+                              className="admin-table-row-click"
+                              onClick={() => setSelectedOrder(order)}
+                            >
+                              <td><strong>#{order.id}</strong></td>
+                              <td>
+                                {new Date(order.created_at).toLocaleDateString()}
+                              </td>
+                              <td>{formatNaira(order.total_amount)}</td>
+                              <td>
+                                <span className="admin-pill">
+                                  {PAYMENT_STATUS_LABELS[order.payment_status] ||
+                                    order.payment_status ||
+                                    'Pending'}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="admin-pill admin-pill-plum">
+                                  {order.order_status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <div className="admin-side-panels">
+                  <section className="admin-panel">
+                    <div className="admin-panel-head">
+                      <h2>Payment &amp; Delivery</h2>
+                      <button
+                        type="button"
+                        className="admin-link-btn"
+                        onClick={() => setActiveTab('payment')}
+                      >
+                        Edit →
+                      </button>
+                    </div>
+
+                    <div className="admin-compact-list">
+                      <div className="admin-compact-item">
+                        <div>
+                          <span>Preferred Payment</span>
+                          <strong>
+                            {PAYMENT_METHOD_LABELS[
+                              user.preferred_payment_method || 'bank_transfer'
+                            ] || 'Bank Transfer'}
+                          </strong>
+                        </div>
+                      </div>
+                      <div className="admin-compact-item">
+                        <div>
+                          <span>Saved Card</span>
+                          <strong>
+                            {user.card_last4
+                              ? `${user.card_brand || 'Card'} •••• ${user.card_last4}`
+                              : 'No card saved'}
+                          </strong>
+                        </div>
+                      </div>
+                      <div className="admin-compact-item">
+                        <div>
+                          <span>Phone</span>
+                          <strong>{user.phone || 'Not provided'}</strong>
+                        </div>
+                      </div>
+                      <div className="admin-compact-item">
+                        <div>
+                          <span>Default Address</span>
+                          <strong>
+                            {user.default_delivery_address || 'Not provided'}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'orders' && (
+            <section className="admin-panel">
+              <div className="admin-toolbar">
                 <input
-                  id="profilePhone"
-                  type="tel"
-                  value={paymentForm.phone}
-                  onChange={(e) =>
-                    setPaymentDraft((prev) => ({
-                      ...prev,
-                      phone: e.target.value
-                    }))
-                  }
-                  placeholder="e.g. 0803 663 9924"
+                  type="search"
+                  className="admin-search-input"
+                  placeholder="Search by order #, product, or address..."
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
                 />
+                <div className="admin-filter-pills">
+                  {['all', ...ORDER_STATUSES].map((status) => (
+                    <button
+                      type="button"
+                      key={status}
+                      className={`admin-filter-pill${
+                        orderFilter === status ? ' active' : ''
+                      }`}
+                      onClick={() => setOrderFilter(status)}
+                    >
+                      {status === 'all' ? 'All' : status}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="checkout-field">
-                <label htmlFor="profilePaymentMethod">
-                  Preferred Payment Method
-                </label>
-                <select
-                  id="profilePaymentMethod"
-                  value={paymentForm.preferred_payment_method}
-                  onChange={(e) =>
-                    setPaymentDraft((prev) => ({
-                      ...prev,
-                      preferred_payment_method: e.target.value
-                    }))
+              {myOrdersError && <p className="auth-error">{myOrdersError}</p>}
+
+              {myOrdersLoading ? (
+                <p className="admin-empty-text">Loading your orders...</p>
+              ) : filteredOrders.length === 0 ? (
+                <p className="admin-empty-text">No orders match this filter.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Order</th>
+                        <th>Date</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Payment</th>
+                        <th>Fulfillment</th>
+                        <th>Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredOrders.map((order) => (
+                        <tr key={order.id}>
+                          <td><strong>#{order.id}</strong></td>
+                          <td>
+                            {new Date(order.created_at).toLocaleDateString()}
+                          </td>
+                          <td>
+                            {Array.isArray(order.items) && order.items.length > 0
+                              ? `${order.items.length} ${
+                                  order.items.length === 1 ? 'item' : 'items'
+                                }`
+                              : '—'}
+                          </td>
+                          <td><strong>{formatNaira(order.total_amount)}</strong></td>
+                          <td>
+                            <div className="admin-table-cell-stack">
+                              <span className="admin-pill">
+                                {PAYMENT_STATUS_LABELS[order.payment_status] ||
+                                  order.payment_status ||
+                                  'Pending'}
+                              </span>
+                              <span>
+                                {PAYMENT_METHOD_LABELS[order.payment_method] ||
+                                  'Bank Transfer'}
+                                {order.payment_last4
+                                  ? ` •••• ${order.payment_last4}`
+                                  : ''}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="admin-pill admin-pill-plum">
+                              {order.order_status}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="admin-action-btn"
+                              onClick={() => setSelectedOrder(order)}
+                            >
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === 'payment' && (
+            <section className="admin-panel">
+              <div className="admin-panel-head">
+                <h2>Payment &amp; Delivery Information</h2>
+              </div>
+
+              {profileMessage.text && (
+                <p
+                  className={
+                    profileMessage.type === 'success'
+                      ? 'auth-success'
+                      : 'auth-error'
                   }
                 >
-                  <option value="bank_transfer">Bank Transfer</option>
-                  <option value="card">Debit / Credit Card</option>
-                  <option value="pay_on_delivery">Pay on Delivery</option>
-                </select>
-              </div>
+                  {profileMessage.text}
+                </p>
+              )}
 
-              <div className="checkout-field">
-                <label htmlFor="profileBillingName">
-                  Billing / Account Holder Name
-                </label>
-                <input
-                  id="profileBillingName"
-                  type="text"
-                  value={paymentForm.billing_name}
-                  onChange={(e) =>
-                    setPaymentDraft((prev) => ({
-                      ...prev,
-                      billing_name: e.target.value
-                    }))
-                  }
-                  placeholder="Name used on bank transfer or card"
-                />
-              </div>
-
-              <div className="checkout-row-two">
+              <form
+                onSubmit={handleSavePaymentProfile}
+                className="customer-form-grid"
+              >
                 <div className="checkout-field">
-                  <label htmlFor="profileCardBrand">Card Network</label>
-                  <select
-                    id="profileCardBrand"
-                    value={paymentForm.card_brand}
+                  <label htmlFor="profilePhone">Phone Number</label>
+                  <input
+                    id="profilePhone"
+                    type="tel"
+                    value={paymentForm.phone}
                     onChange={(e) =>
                       setPaymentDraft((prev) => ({
                         ...prev,
-                        card_brand: e.target.value
+                        phone: e.target.value
+                      }))
+                    }
+                    placeholder="e.g. 0803 663 9924"
+                  />
+                </div>
+
+                <div className="checkout-field">
+                  <label htmlFor="profilePaymentMethod">
+                    Preferred Payment Method
+                  </label>
+                  <select
+                    id="profilePaymentMethod"
+                    value={paymentForm.preferred_payment_method}
+                    onChange={(e) =>
+                      setPaymentDraft((prev) => ({
+                        ...prev,
+                        preferred_payment_method: e.target.value
                       }))
                     }
                   >
-                    <option value="Visa">Visa</option>
-                    <option value="Mastercard">Mastercard</option>
-                    <option value="Verve">Verve</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="card">Debit / Credit Card</option>
+                    <option value="pay_on_delivery">Pay on Delivery</option>
                   </select>
                 </div>
 
                 <div className="checkout-field">
-                  <label htmlFor="profileCardLast4">
-                    Card Last 4 Digits (Optional)
+                  <label htmlFor="profileBillingName">
+                    Billing / Account Holder Name
                   </label>
                   <input
-                    id="profileCardLast4"
+                    id="profileBillingName"
                     type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={paymentForm.card_last4}
+                    value={paymentForm.billing_name}
                     onChange={(e) =>
                       setPaymentDraft((prev) => ({
                         ...prev,
-                        card_last4: e.target.value.replace(/\D/g, '').slice(0, 4)
+                        billing_name: e.target.value
                       }))
                     }
-                    placeholder="e.g. 4242"
+                    placeholder="Name used on bank transfer or card"
                   />
                 </div>
-              </div>
 
-              <div className="checkout-field">
-                <label htmlFor="profileDeliveryAddress">
-                  Default Delivery Address
-                </label>
-                <textarea
-                  id="profileDeliveryAddress"
-                  value={paymentForm.default_delivery_address}
-                  onChange={(e) =>
-                    setPaymentDraft((prev) => ({
-                      ...prev,
-                      default_delivery_address: e.target.value
-                    }))
-                  }
-                  placeholder="Enter your default shipping address"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="auth-submit"
-                disabled={profileSaving}
-              >
-                {profileSaving ? 'Saving...' : 'Save Payment & Delivery Info'}
-              </button>
-            </form>
-          </section>
-        </div>
-
-        <section className="admin-card dashboard-orders-section">
-          <h2>My Orders ({myOrders.length})</h2>
-
-          {myOrdersError && <p className="auth-error">{myOrdersError}</p>}
-
-          {myOrdersLoading ? (
-            <p>Loading your orders...</p>
-          ) : myOrders.length === 0 ? (
-            <p>
-              You have not placed any orders yet.{' '}
-              <a href="/" onClick={(e) => handleNav(e, '/')}>
-                Explore our collection
-              </a>
-            </p>
-          ) : (
-            <div className="admin-product-list">
-              {myOrders.map((order) => (
-                <div className="order-history-card" key={order.id}>
-                  <div className="order-history-head">
-                    <div>
-                      <h3>Order #{order.id}</h3>
-                      <p className="order-date">
-                        Placed on {new Date(order.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <div className="order-badges">
-                      <span className="order-status-badge">
-                        {order.order_status}
-                      </span>
-                      <span className="payment-status-badge">
-                        {PAYMENT_STATUS_LABELS[order.payment_status] ||
-                          order.payment_status ||
-                          'Pending'}
-                      </span>
-                    </div>
+                <div className="checkout-row-two">
+                  <div className="checkout-field">
+                    <label htmlFor="profileCardBrand">Card Network</label>
+                    <select
+                      id="profileCardBrand"
+                      value={paymentForm.card_brand}
+                      onChange={(e) =>
+                        setPaymentDraft((prev) => ({
+                          ...prev,
+                          card_brand: e.target.value
+                        }))
+                      }
+                    >
+                      <option value="Visa">Visa</option>
+                      <option value="Mastercard">Mastercard</option>
+                      <option value="Verve">Verve</option>
+                    </select>
                   </div>
 
-                  <div className="order-info-grid">
-                    <div>
-                      <span>Payment Method</span>
-                      <strong>
-                        {PAYMENT_METHOD_LABELS[order.payment_method] ||
-                          'Bank Transfer'}
-                        {order.payment_last4 ? ` (•••• ${order.payment_last4})` : ''}
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Payer / Account Name</span>
-                      <strong>{order.payer_name || user.full_name}</strong>
-                    </div>
-                    {order.payment_reference && (
-                      <div>
-                        <span>Payment Reference</span>
-                        <strong>{order.payment_reference}</strong>
-                      </div>
-                    )}
-                    <div>
-                      <span>Contact Phone</span>
-                      <strong>{order.customer_phone || user.phone || 'Not provided'}</strong>
-                    </div>
-                    <div>
-                      <span>Delivery Address</span>
-                      <strong>{order.delivery_address}</strong>
-                    </div>
-                    <div>
-                      <span>Order Total</span>
-                      <strong>{formatNaira(order.total_amount)}</strong>
-                    </div>
+                  <div className="checkout-field">
+                    <label htmlFor="profileCardLast4">
+                      Card Last 4 Digits (Optional)
+                    </label>
+                    <input
+                      id="profileCardLast4"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={paymentForm.card_last4}
+                      onChange={(e) =>
+                        setPaymentDraft((prev) => ({
+                          ...prev,
+                          card_last4: e.target.value.replace(/\D/g, '').slice(0, 4)
+                        }))
+                      }
+                      placeholder="e.g. 4242"
+                    />
                   </div>
-
-                  {Array.isArray(order.items) && order.items.length > 0 && (
-                    <div className="order-items-breakdown">
-                      {order.items.map((item, idx) => (
-                        <div className="order-item-line" key={`${order.id}-${idx}`}>
-                          <span>
-                            {item.product_name || `Product #${item.product_id}`} ×{' '}
-                            {item.quantity}
-                          </span>
-                          <strong>{formatNaira(item.subtotal)}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
-              ))}
-            </div>
+
+                <div className="checkout-field admin-form-full">
+                  <label htmlFor="profileDeliveryAddress">
+                    Default Delivery Address
+                  </label>
+                  <textarea
+                    id="profileDeliveryAddress"
+                    value={paymentForm.default_delivery_address}
+                    onChange={(e) =>
+                      setPaymentDraft((prev) => ({
+                        ...prev,
+                        default_delivery_address: e.target.value
+                      }))
+                    }
+                    placeholder="Enter your default shipping address"
+                  />
+                </div>
+
+                <div className="admin-modal-actions admin-form-full">
+                  <button
+                    type="submit"
+                    className="cart-btn"
+                    disabled={profileSaving}
+                  >
+                    {profileSaving ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </section>
           )}
-        </section>
-      </main>
+
+          {activeTab === 'account' && (
+            <section className="admin-panel">
+              <div className="admin-panel-head">
+                <h2>Account Details</h2>
+                <button
+                  type="button"
+                  className="admin-link-btn"
+                  onClick={() => setActiveTab('payment')}
+                >
+                  Update Payment &amp; Address →
+                </button>
+              </div>
+
+              <div className="order-info-grid">
+                <div>
+                  <span>Full Name</span>
+                  <strong>{user.full_name}</strong>
+                </div>
+                <div>
+                  <span>Email Address</span>
+                  <strong>{user.email}</strong>
+                </div>
+                <div>
+                  <span>Phone Number</span>
+                  <strong>{user.phone || 'Not provided'}</strong>
+                </div>
+                <div>
+                  <span>Account Type</span>
+                  <strong>
+                    {user.customer_type === 'wholesale' ? 'Wholesale' : 'Retail'}
+                  </strong>
+                </div>
+                <div>
+                  <span>Wholesale Status</span>
+                  <strong>{accountStatusText}</strong>
+                </div>
+                <div>
+                  <span>Preferred Payment</span>
+                  <strong>
+                    {PAYMENT_METHOD_LABELS[
+                      user.preferred_payment_method || 'bank_transfer'
+                    ] || 'Bank Transfer'}
+                  </strong>
+                </div>
+                <div>
+                  <span>Saved Card</span>
+                  <strong>
+                    {user.card_last4
+                      ? `${user.card_brand || 'Card'} •••• ${user.card_last4}`
+                      : 'None'}
+                  </strong>
+                </div>
+                <div>
+                  <span>Default Address</span>
+                  <strong>
+                    {user.default_delivery_address || 'Not provided'}
+                  </strong>
+                </div>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {selectedOrder && (
+        <div
+          className="product-modal"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedOrder(null);
+          }}
+        >
+          <div className="admin-modal-card">
+            <div className="admin-modal-head">
+              <h2>Order #{selectedOrder.id}</h2>
+              <button
+                type="button"
+                className="cart-close-btn"
+                onClick={() => setSelectedOrder(null)}
+                aria-label="Close order details"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="order-info-grid">
+              <div>
+                <span>Date Placed</span>
+                <strong>
+                  {new Date(selectedOrder.created_at).toLocaleDateString()}
+                </strong>
+              </div>
+              <div>
+                <span>Fulfillment Status</span>
+                <strong className="customer-cap-value">
+                  {selectedOrder.order_status}
+                </strong>
+              </div>
+              <div>
+                <span>Payment Status</span>
+                <strong>
+                  {PAYMENT_STATUS_LABELS[selectedOrder.payment_status] ||
+                    selectedOrder.payment_status ||
+                    'Pending'}
+                </strong>
+              </div>
+              <div>
+                <span>Payment Method</span>
+                <strong>
+                  {PAYMENT_METHOD_LABELS[selectedOrder.payment_method] ||
+                    'Bank Transfer'}
+                  {selectedOrder.payment_last4
+                    ? ` (•••• ${selectedOrder.payment_last4})`
+                    : ''}
+                </strong>
+              </div>
+              <div>
+                <span>Payer Name</span>
+                <strong>{selectedOrder.payer_name || user.full_name}</strong>
+              </div>
+              {selectedOrder.payment_reference && (
+                <div>
+                  <span>Reference</span>
+                  <strong>{selectedOrder.payment_reference}</strong>
+                </div>
+              )}
+              <div>
+                <span>Contact Phone</span>
+                <strong>
+                  {selectedOrder.customer_phone || user.phone || 'Not provided'}
+                </strong>
+              </div>
+              <div>
+                <span>Delivery Address</span>
+                <strong>{selectedOrder.delivery_address}</strong>
+              </div>
+              <div>
+                <span>Order Total</span>
+                <strong>{formatNaira(selectedOrder.total_amount)}</strong>
+              </div>
+            </div>
+
+            {Array.isArray(selectedOrder.items) &&
+              selectedOrder.items.length > 0 && (
+                <div className="order-items-breakdown">
+                  {selectedOrder.items.map((item, idx) => (
+                    <div
+                      className="order-item-line"
+                      key={`${selectedOrder.id}-${idx}`}
+                    >
+                      <span>
+                        {item.product_name || `Product #${item.product_id}`} ×{' '}
+                        {item.quantity}
+                      </span>
+                      <strong>{formatNaira(item.subtotal)}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
