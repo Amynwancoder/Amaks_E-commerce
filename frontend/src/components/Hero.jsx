@@ -21,23 +21,14 @@ export default function Hero() {
               Explore Collections
             </a>
           </div>
-          <div className="hero-highlights">
-            <span>Authentic Fragrances</span>
-            <span>Retail &amp; Wholesale</span>
-            <span>Nationwide Delivery</span>
-          </div>
         </div>
 
         <div className="hero-visual">
           <div className="hero-image-frame">
             <img
               src={collectionHeroImg}
-              alt="Amaks Perfumery curated collection of Eau de Parfum bottles, perfume oils, body mists, and luxury gift box"
+              alt="Amaks Perfumery fragrance collection"
             />
-            <div className="hero-image-caption">
-              <strong>Signature Collection</strong>
-              <span>Eau de Parfum &bull; Perfume Oils &bull; Body Mists &bull; Gift Sets</span>
-            </div>
           </div>
         </div>
       </div>

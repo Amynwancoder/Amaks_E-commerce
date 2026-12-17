@@ -222,8 +222,7 @@ export default function CustomerDashboard({
       <main className="admin-content">
         <div className="dashboard-header-row">
           <div>
-            <p className="eyebrow">CUSTOMER DASHBOARD</p>
-            <h1>Welcome, {user.full_name}</h1>
+            <h1>{user.full_name}</h1>
           </div>
           <a
             className="shop-btn"

@@ -92,24 +92,20 @@ export default function AuthPage({ path, onAuthSuccess, onNavigate }) {
           AMAKS <span>PERFUMERY</span>
         </a>
 
-        <p className="eyebrow">
-          {isAdminLogin ? 'ADMINISTRATION' : 'WELCOME TO AMAKS'}
-        </p>
-
         <h2>
           {isRegister
-            ? 'Create Your Account'
+            ? 'Create Account'
             : isAdminLogin
-              ? 'Admin Login'
-              : 'Welcome Back'}
+              ? 'Store Administration'
+              : 'Sign In'}
         </h2>
 
         <p>
           {isRegister
-            ? 'Join Amaks Perfumery today.'
+            ? 'Create a retail or wholesale account.'
             : isAdminLogin
-              ? 'Sign in to manage your store.'
-              : 'Log in to your Amaks customer account.'}
+              ? 'Authorized personnel sign in.'
+              : 'Sign in to your Amaks Perfumery account.'}
         </p>
 
         {message && <p className="auth-success">{message}</p>}

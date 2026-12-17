@@ -11,9 +11,8 @@ export default function Categories({ selectedCategory, onSelectCategory }) {
   return (
     <section className="categories" id="categories">
       <div className="section-container">
-        <p className="eyebrow">CURATED CATEGORIES</p>
         <h2>Explore Our Collections</h2>
-        <p className="section-subtitle">Find your signature scent across six distinct fragrance families.</p>
+        <p className="section-subtitle">Find your signature scent.</p>
         <div className="category-grid">
           {CATEGORY_CARDS.map((category) => {
             const isActive =
@@ -33,7 +32,7 @@ export default function Categories({ selectedCategory, onSelectCategory }) {
                 </span>
                 <h3>{category.name}</h3>
                 <p>{category.desc}</p>
-                <strong>{isActive ? 'Selected ✓' : 'Explore Collection →'}</strong>
+                <strong>{isActive ? 'Selected' : 'Explore Collection →'}</strong>
               </button>
             );
           })}

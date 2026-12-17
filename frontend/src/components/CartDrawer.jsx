@@ -108,12 +108,9 @@ export default function CartDrawer({
     >
       <aside className="cart-drawer" id="shopping-cart">
         <div className="cart-heading">
-          <div>
-            <p className="cart-eyebrow">AMAKS BAG</p>
-            <h2 id="cart-drawer-title">
-              Shopping Cart ({cartCount})
-            </h2>
-          </div>
+          <h2 id="cart-drawer-title">
+            Shopping Cart ({cartCount})
+          </h2>
           <button
             type="button"
             className="cart-close-btn"
