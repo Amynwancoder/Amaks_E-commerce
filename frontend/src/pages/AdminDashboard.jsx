@@ -18,6 +18,7 @@ const EMPTY_PRODUCT = {
 export default function AdminDashboard({ user, onLogout, onNavigate }) {
   const isAdmin = user?.role === 'admin';
 
+  const [activeTab, setActiveTab] = useState('products');
   const [dashboardStats, setDashboardStats] = useState({
     total_products: 0,
     total_customers: 0,
@@ -25,6 +26,9 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
     total_sales: 0
   });
   const [categories, setCategories] = useState([]);
+  const [newCategory, setNewCategory] = useState({ name: '', description: '' });
+  const [categoryMessage, setCategoryMessage] = useState('');
+
   const [adminProducts, setAdminProducts] = useState([]);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -32,6 +36,7 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
   const [productLoading, setProductLoading] = useState(isAdmin);
 
   const [adminOrders, setAdminOrders] = useState([]);
+  const [orderFilter, setOrderFilter] = useState('all');
   const [orderLoading, setOrderLoading] = useState(isAdmin);
   const [orderMessage, setOrderMessage] = useState('');
 
@@ -48,6 +53,15 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
       }
     } catch {
       // Non-fatal: dashboard cards retain current values
+    }
+  }, []);
+
+  const refreshCategories = useCallback(async () => {
+    try {
+      const data = await apiRequest('/categories');
+      setCategories(data.categories || []);
+    } catch {
+      // Ignore transient category fetch error
     }
   }, []);
 
@@ -73,6 +87,20 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
       );
     } finally {
       setOrderLoading(false);
+    }
+  }, []);
+
+  const refreshCustomers = useCallback(async () => {
+    const token = getStoredToken();
+    try {
+      const data = await apiRequest('/customers', { token });
+      setAdminCustomers(data.customers || []);
+    } catch (err) {
+      setCustomerMessage(
+        err.status ? err.message : 'Could not connect to the server.'
+      );
+    } finally {
+      setCustomerLoading(false);
     }
   }, []);
 
@@ -137,6 +165,24 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
     onNavigate(to);
   };
 
+  const handleCategorySubmit = async (e) => {
+    e.preventDefault();
+    setCategoryMessage('');
+    const token = getStoredToken();
+    try {
+      const data = await apiRequest('/categories', {
+        method: 'POST',
+        token,
+        body: newCategory
+      });
+      setCategoryMessage(data.message || 'Category added.');
+      setNewCategory({ name: '', description: '' });
+      refreshCategories();
+    } catch (err) {
+      setCategoryMessage(err.status ? err.message : 'Could not create category.');
+    }
+  };
+
   const handleProductSubmit = async (e) => {
     e.preventDefault();
     setProductMessage('');
@@ -174,6 +220,7 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
   };
 
   const handleEditProduct = (product) => {
+    setActiveTab('products');
     setEditingProduct(product.id);
     setProductForm({
       category_id: product.category_id || '',
@@ -225,6 +272,41 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
     }
   };
 
+  const updatePaymentStatus = async (orderId, paymentStatus) => {
+    const token = getStoredToken();
+    try {
+      const data = await apiRequest(`/orders/${orderId}/payment`, {
+        method: 'PUT',
+        token,
+        body: { payment_status: paymentStatus }
+      });
+      setOrderMessage(data.message || 'Payment status updated.');
+      refreshOrders();
+    } catch (err) {
+      setOrderMessage(
+        err.status ? err.message : 'Unable to update payment status.'
+      );
+    }
+  };
+
+  const updateCustomerAccount = async (customerId, updates) => {
+    const token = getStoredToken();
+    setCustomerMessage('');
+    try {
+      const data = await apiRequest(`/customers/${customerId}/wholesale`, {
+        method: 'PUT',
+        token,
+        body: updates
+      });
+      setCustomerMessage(data.message || 'Customer account updated.');
+      refreshCustomers();
+    } catch (err) {
+      setCustomerMessage(
+        err.status ? err.message : 'Unable to update customer account.'
+      );
+    }
+  };
+
   if (!isAdmin) {
     return (
       <div className="auth-page">
@@ -243,21 +325,64 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
     );
   }
 
+  const filteredOrders =
+    orderFilter === 'all'
+      ? adminOrders
+      : adminOrders.filter((order) => order.order_status === orderFilter);
+
   return (
     <div className="admin-page">
       <header className="admin-header">
-        <div className="logo">AMAKS <span>ADMINISTRATION</span></div>
-        <div className="nav-actions">
-          <a className="cart-btn" href="/" onClick={(e) => handleNav(e, '/')}>
-            Storefront
-          </a>
-          <button className="cart-btn" onClick={onLogout}>Logout</button>
+        <div className="admin-header-inner">
+          <div className="logo">
+            AMAKS <span>ADMINISTRATION</span>
+          </div>
+          <div className="nav-actions">
+            <a
+              className="nav-pill-btn nav-pill-outline"
+              href="/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              View Storefront
+            </a>
+            <button type="button" className="cart-btn" onClick={onLogout}>
+              Logout
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="admin-content">
-        <p className="eyebrow">ADMINISTRATION</p>
-        <h1>Welcome, {user.full_name}</h1>
+        <div className="dashboard-header-row">
+          <div>
+            <p className="eyebrow">ISOLATED ADMIN PORTAL</p>
+            <h1>Welcome, {user.full_name}</h1>
+          </div>
+          <div className="admin-tabs">
+            <button
+              type="button"
+              className={`admin-tab-btn${activeTab === 'products' ? ' active' : ''}`}
+              onClick={() => setActiveTab('products')}
+            >
+              Products &amp; Categories ({adminProducts.length})
+            </button>
+            <button
+              type="button"
+              className={`admin-tab-btn${activeTab === 'orders' ? ' active' : ''}`}
+              onClick={() => setActiveTab('orders')}
+            >
+              Orders &amp; Payments ({adminOrders.length})
+            </button>
+            <button
+              type="button"
+              className={`admin-tab-btn${activeTab === 'customers' ? ' active' : ''}`}
+              onClick={() => setActiveTab('customers')}
+            >
+              Customers &amp; Wholesale ({adminCustomers.length})
+            </button>
+          </div>
+        </div>
 
         <div className="admin-grid">
           <div className="admin-card">
@@ -281,264 +406,440 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
           </div>
         </div>
 
-        <p>Manage your Amaks Perfumery products here.</p>
+        {activeTab === 'products' && (
+          <>
+            <section className="admin-card">
+              <h2>{editingProduct ? 'Edit Product' : 'Add New Product'}</h2>
 
-        <section className="admin-card">
-          <h2>{editingProduct ? 'Edit Product' : 'Add New Product'}</h2>
+              <form onSubmit={handleProductSubmit} className="product-form">
+                <input
+                  placeholder="Product Name"
+                  required
+                  value={productForm.name}
+                  onChange={(e) =>
+                    setProductForm({ ...productForm, name: e.target.value })
+                  }
+                />
 
-          <form onSubmit={handleProductSubmit} className="product-form">
-            <input
-              placeholder="Product Name"
-              required
-              value={productForm.name}
-              onChange={(e) =>
-                setProductForm({ ...productForm, name: e.target.value })
-              }
-            />
+                {categories.length > 0 ? (
+                  <select
+                    required
+                    value={productForm.category_id}
+                    onChange={(e) =>
+                      setProductForm({
+                        ...productForm,
+                        category_id: e.target.value
+                      })
+                    }
+                  >
+                    <option value="">Select Category</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    placeholder="Category ID (1-6)"
+                    type="number"
+                    min="1"
+                    required
+                    value={productForm.category_id}
+                    onChange={(e) =>
+                      setProductForm({
+                        ...productForm,
+                        category_id: e.target.value
+                      })
+                    }
+                  />
+                )}
 
-            {categories.length > 0 ? (
+                <input
+                  placeholder="Brand"
+                  value={productForm.brand}
+                  onChange={(e) =>
+                    setProductForm({ ...productForm, brand: e.target.value })
+                  }
+                />
+
+                <input
+                  placeholder="Size (e.g. 100ml)"
+                  value={productForm.size}
+                  onChange={(e) =>
+                    setProductForm({ ...productForm, size: e.target.value })
+                  }
+                />
+
+                <input
+                  placeholder="Retail Price (₦)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={productForm.retail_price}
+                  onChange={(e) =>
+                    setProductForm({
+                      ...productForm,
+                      retail_price: e.target.value
+                    })
+                  }
+                />
+
+                <input
+                  placeholder="Wholesale Price (₦)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={productForm.wholesale_price}
+                  onChange={(e) =>
+                    setProductForm({
+                      ...productForm,
+                      wholesale_price: e.target.value
+                    })
+                  }
+                />
+
+                <input
+                  placeholder="Stock Quantity"
+                  type="number"
+                  min="0"
+                  value={productForm.stock_quantity}
+                  onChange={(e) =>
+                    setProductForm({
+                      ...productForm,
+                      stock_quantity: e.target.value
+                    })
+                  }
+                />
+
+                <input
+                  placeholder="Product Image URL"
+                  value={productForm.image_url}
+                  onChange={(e) =>
+                    setProductForm({
+                      ...productForm,
+                      image_url: e.target.value
+                    })
+                  }
+                />
+
+                <textarea
+                  placeholder="Product Description"
+                  value={productForm.description}
+                  onChange={(e) =>
+                    setProductForm({
+                      ...productForm,
+                      description: e.target.value
+                    })
+                  }
+                />
+
+                <button type="submit" className="auth-submit">
+                  {editingProduct ? 'Update Product' : 'Add Product'}
+                </button>
+
+                {editingProduct && (
+                  <button
+                    type="button"
+                    className="nav-pill-btn nav-pill-outline"
+                    onClick={() => {
+                      setEditingProduct(null);
+                      setProductForm(EMPTY_PRODUCT);
+                    }}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </form>
+
+              {productMessage && <p className="auth-success">{productMessage}</p>}
+            </section>
+
+            <section className="admin-card">
+              <h2>Add Category</h2>
+              <form onSubmit={handleCategorySubmit} className="product-form">
+                <input
+                  placeholder="Category Name"
+                  required
+                  value={newCategory.name}
+                  onChange={(e) =>
+                    setNewCategory({ ...newCategory, name: e.target.value })
+                  }
+                />
+                <input
+                  placeholder="Short Description"
+                  value={newCategory.description}
+                  onChange={(e) =>
+                    setNewCategory({
+                      ...newCategory,
+                      description: e.target.value
+                    })
+                  }
+                />
+                <button type="submit" className="auth-submit">
+                  Create Category
+                </button>
+              </form>
+              {categoryMessage && <p className="auth-success">{categoryMessage}</p>}
+            </section>
+
+            <section className="admin-card">
+              <h2>All Products ({adminProducts.length})</h2>
+
+              {productLoading ? (
+                <p>Loading products...</p>
+              ) : adminProducts.length === 0 ? (
+                <p>No products available yet.</p>
+              ) : (
+                <div className="admin-product-list">
+                  {adminProducts.map((product) => (
+                    <div className="admin-product" key={product.id}>
+                      <div>
+                        <h3>{product.name}</h3>
+                        <p>
+                          Category: {product.category_name || product.category_id} •
+                          Size: {product.size || 'N/A'}
+                        </p>
+                        <p>
+                          Retail: {formatNaira(product.retail_price)} • Wholesale:{' '}
+                          {product.wholesale_price != null
+                            ? formatNaira(product.wholesale_price)
+                            : 'N/A'}
+                        </p>
+                        <p>Stock: {product.stock_quantity}</p>
+                      </div>
+
+                      <div className="admin-btn-group">
+                        <button
+                          type="button"
+                          className="nav-pill-btn nav-pill-outline"
+                          onClick={() => handleEditProduct(product)}
+                        >
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          className="cart-btn"
+                          onClick={() => handleDeleteProduct(product.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
+        {activeTab === 'orders' && (
+          <section className="admin-card">
+            <div className="dashboard-header-row">
+              <h2>Customer Orders ({filteredOrders.length})</h2>
               <select
-                required
-                value={productForm.category_id}
-                onChange={(e) =>
-                  setProductForm({ ...productForm, category_id: e.target.value })
-                }
+                className="admin-filter-select"
+                value={orderFilter}
+                onChange={(e) => setOrderFilter(e.target.value)}
               >
-                <option value="">Select Category</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="processing">Processing</option>
+                <option value="shipped">Shipped</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
               </select>
+            </div>
+
+            {orderMessage && <p className="auth-success">{orderMessage}</p>}
+
+            {orderLoading ? (
+              <p>Loading orders...</p>
+            ) : filteredOrders.length === 0 ? (
+              <p>No customer orders match this filter.</p>
             ) : (
-              <input
-                placeholder="Category ID (1-6)"
-                type="number"
-                min="1"
-                required
-                value={productForm.category_id}
-                onChange={(e) =>
-                  setProductForm({ ...productForm, category_id: e.target.value })
-                }
-              />
-            )}
+              <div className="admin-product-list">
+                {filteredOrders.map((order) => (
+                  <div className="order-history-card" key={order.id}>
+                    <div className="order-history-head">
+                      <div>
+                        <h3>Order #{order.id} — {order.full_name}</h3>
+                        <p className="order-date">
+                          {order.email} •{' '}
+                          {order.customer_phone || order.phone || 'No phone'} •{' '}
+                          {new Date(order.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <strong>{formatNaira(order.total_amount)}</strong>
+                    </div>
 
-            <input
-              placeholder="Brand"
-              value={productForm.brand}
-              onChange={(e) =>
-                setProductForm({ ...productForm, brand: e.target.value })
-              }
-            />
+                    <div className="order-info-grid">
+                      <div>
+                        <span>Delivery Address</span>
+                        <strong>{order.delivery_address}</strong>
+                      </div>
+                      <div>
+                        <span>Payment Method</span>
+                        <strong>
+                          {order.payment_method || 'bank_transfer'}
+                          {order.payment_last4 ? ` (•••• ${order.payment_last4})` : ''}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Payer Name</span>
+                        <strong>{order.payer_name || order.full_name}</strong>
+                      </div>
+                      {order.payment_reference && (
+                        <div>
+                          <span>Transfer Reference</span>
+                          <strong>{order.payment_reference}</strong>
+                        </div>
+                      )}
+                    </div>
 
-            <input
-              placeholder="Size (e.g. 25ml)"
-              value={productForm.size}
-              onChange={(e) =>
-                setProductForm({ ...productForm, size: e.target.value })
-              }
-            />
-
-            <input
-              placeholder="Retail Price (₦)"
-              type="number"
-              min="0"
-              step="0.01"
-              required
-              value={productForm.retail_price}
-              onChange={(e) =>
-                setProductForm({ ...productForm, retail_price: e.target.value })
-              }
-            />
-
-            <input
-              placeholder="Wholesale Price (₦)"
-              type="number"
-              min="0"
-              step="0.01"
-              value={productForm.wholesale_price}
-              onChange={(e) =>
-                setProductForm({
-                  ...productForm,
-                  wholesale_price: e.target.value
-                })
-              }
-            />
-
-            <input
-              placeholder="Stock Quantity"
-              type="number"
-              min="0"
-              value={productForm.stock_quantity}
-              onChange={(e) =>
-                setProductForm({
-                  ...productForm,
-                  stock_quantity: e.target.value
-                })
-              }
-            />
-
-            <input
-              placeholder="Product Image URL"
-              value={productForm.image_url}
-              onChange={(e) =>
-                setProductForm({ ...productForm, image_url: e.target.value })
-              }
-            />
-
-            <textarea
-              placeholder="Product Description"
-              value={productForm.description}
-              onChange={(e) =>
-                setProductForm({ ...productForm, description: e.target.value })
-              }
-            />
-
-            <button type="submit" className="auth-submit">
-              {editingProduct ? 'Update Product' : 'Add Product'}
-            </button>
-
-            {editingProduct && (
-              <button
-                type="button"
-                className="cart-btn"
-                onClick={() => {
-                  setEditingProduct(null);
-                  setProductForm(EMPTY_PRODUCT);
-                }}
-              >
-                Cancel Edit
-              </button>
-            )}
-          </form>
-
-          {productMessage && <p>{productMessage}</p>}
-        </section>
-
-        <section className="admin-card">
-          <h2>All Products ({adminProducts.length})</h2>
-
-          {productLoading ? (
-            <p>Loading products...</p>
-          ) : adminProducts.length === 0 ? (
-            <p>No products available yet.</p>
-          ) : (
-            <div className="admin-product-list">
-              {adminProducts.map((product) => (
-                <div className="admin-product" key={product.id}>
-                  <div>
-                    <h3>{product.name}</h3>
-                    <p>Category: {product.category_name || product.category_id}</p>
-                    <p>Retail: {formatNaira(product.retail_price)}</p>
-                    <p>Stock: {product.stock_quantity}</p>
-                  </div>
-
-                  <div>
-                    <button
-                      className="cart-btn"
-                      onClick={() => handleEditProduct(product)}
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      className="cart-btn"
-                      onClick={() => handleDeleteProduct(product.id)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="admin-card">
-          <h2>Customer Orders ({adminOrders.length})</h2>
-
-          {orderMessage && <p>{orderMessage}</p>}
-
-          {orderLoading ? (
-            <p>Loading orders...</p>
-          ) : adminOrders.length === 0 ? (
-            <p>No customer orders available yet.</p>
-          ) : (
-            <div className="admin-product-list">
-              {adminOrders.map((order) => (
-                <div className="admin-product" key={order.id}>
-                  <div>
-                    <h3>Order #{order.id}</h3>
-                    <p>Customer: {order.full_name}</p>
-                    <p>Email: {order.email}</p>
-                    <p>Phone: {order.customer_phone || order.phone || 'Not provided'}</p>
-                    <p>Delivery Address: {order.delivery_address}</p>
-                    <p>
-                      Payment: {order.payment_method || 'bank_transfer'} ({order.payment_status || 'pending'})
-                      {order.payment_last4 ? ` •••• ${order.payment_last4}` : ''}
-                    </p>
-                    {order.payment_reference && (
-                      <p>Reference: {order.payment_reference}</p>
+                    {Array.isArray(order.items) && order.items.length > 0 && (
+                      <div className="order-items-breakdown">
+                        {order.items.map((item, idx) => (
+                          <div className="order-item-line" key={`${order.id}-${idx}`}>
+                            <span>
+                              {item.product_name || `Product #${item.product_id}`} ×{' '}
+                              {item.quantity}
+                            </span>
+                            <strong>{formatNaira(item.subtotal)}</strong>
+                          </div>
+                        ))}
+                      </div>
                     )}
-                    <p>Total: {formatNaira(order.total_amount)}</p>
-                    <p>Date: {new Date(order.created_at).toLocaleDateString()}</p>
+
+                    <div className="admin-order-controls">
+                      <div className="checkout-field">
+                        <label>Order Status</label>
+                        <select
+                          value={order.order_status}
+                          onChange={(e) =>
+                            updateOrderStatus(order.id, e.target.value)
+                          }
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="confirmed">Confirmed</option>
+                          <option value="processing">Processing</option>
+                          <option value="shipped">Shipped</option>
+                          <option value="delivered">Delivered</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      </div>
+
+                      <div className="checkout-field">
+                        <label>Payment Status</label>
+                        <select
+                          value={order.payment_status || 'pending'}
+                          onChange={(e) =>
+                            updatePaymentStatus(order.id, e.target.value)
+                          }
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="awaiting_verification">
+                            Awaiting Verification
+                          </option>
+                          <option value="paid">Paid</option>
+                          <option value="pay_on_delivery">Pay on Delivery</option>
+                          <option value="refunded">Refunded</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
-                  <div>
-                    <label>Order Status</label>
-                    <select
-                      value={order.order_status}
-                      onChange={(e) =>
-                        updateOrderStatus(order.id, e.target.value)
-                      }
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="confirmed">Confirmed</option>
-                      <option value="processing">Processing</option>
-                      <option value="shipped">Shipped</option>
-                      <option value="delivered">Delivered</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
+        {activeTab === 'customers' && (
+          <section className="admin-card">
+            <h2>Registered Customers ({adminCustomers.length})</h2>
+
+            {customerMessage && <p className="auth-success">{customerMessage}</p>}
+
+            {customerLoading ? (
+              <p>Loading customers...</p>
+            ) : adminCustomers.length === 0 ? (
+              <p>No registered customers yet.</p>
+            ) : (
+              <div className="admin-product-list">
+                {adminCustomers.map((customer) => (
+                  <div className="admin-product" key={customer.id}>
+                    <div>
+                      <h3>{customer.full_name}</h3>
+                      <p>
+                        {customer.email} • {customer.phone || 'No phone'}
+                      </p>
+                      <p>
+                        Type: <strong>{customer.customer_type}</strong> • Wholesale:{' '}
+                        <strong>
+                          {customer.wholesale_approved ? 'Approved' : 'Not approved'}
+                        </strong>
+                      </p>
+                      <p>
+                        Orders: {customer.order_count || 0} • Spent:{' '}
+                        {formatNaira(customer.total_spent || 0)} • Joined:{' '}
+                        {new Date(customer.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    <div className="admin-btn-group">
+                      {customer.customer_type === 'wholesale' ? (
+                        <>
+                          <button
+                            type="button"
+                            className="cart-btn"
+                            onClick={() =>
+                              updateCustomerAccount(customer.id, {
+                                customer_type: 'wholesale',
+                                wholesale_approved: !customer.wholesale_approved
+                              })
+                            }
+                          >
+                            {customer.wholesale_approved
+                              ? 'Revoke Wholesale'
+                              : 'Approve Wholesale'}
+                          </button>
+                          <button
+                            type="button"
+                            className="nav-pill-btn nav-pill-outline"
+                            onClick={() =>
+                              updateCustomerAccount(customer.id, {
+                                customer_type: 'retail',
+                                wholesale_approved: false
+                              })
+                            }
+                          >
+                            Set Retail
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="nav-pill-btn nav-pill-outline"
+                          onClick={() =>
+                            updateCustomerAccount(customer.id, {
+                              customer_type: 'wholesale',
+                              wholesale_approved: true
+                            })
+                          }
+                        >
+                          Upgrade &amp; Approve Wholesale
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="admin-card">
-          <h2>Registered Customers ({adminCustomers.length})</h2>
-
-          {customerMessage && <p>{customerMessage}</p>}
-
-          {customerLoading ? (
-            <p>Loading customers...</p>
-          ) : adminCustomers.length === 0 ? (
-            <p>No registered customers yet.</p>
-          ) : (
-            <div className="admin-product-list">
-              {adminCustomers.map((customer) => (
-                <div className="admin-product" key={customer.id}>
-                  <div>
-                    <h3>{customer.full_name}</h3>
-                    <p>Email: {customer.email}</p>
-                    <p>Phone: {customer.phone || 'Not provided'}</p>
-                    <p>Customer Type: {customer.customer_type}</p>
-                    <p>
-                      Wholesale Approval:{' '}
-                      {customer.wholesale_approved ? 'Approved' : 'Not approved'}
-                    </p>
-                    <p>
-                      Registered:{' '}
-                      {new Date(customer.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </main>
     </div>
   );

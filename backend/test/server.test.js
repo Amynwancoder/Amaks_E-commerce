@@ -5,6 +5,8 @@ const jwt = require('jsonwebtoken');
 const db = require('../db');
 const app = require('../server');
 const authRoutes = require('../routes/auth');
+const categoriesRoutes = require('../routes/categories');
+const customersRoutes = require('../routes/customers');
 const ordersRoutes = require('../routes/orders');
 
 async function withServer(application, callback) {
@@ -172,6 +174,69 @@ test('orders checkout validates payment method and required card/transfer payer 
                 })
             });
             assert.equal(missingCardLast4.status, 400);
+        });
+    } finally {
+        if (originalSecret === undefined) {
+            delete process.env.JWT_SECRET;
+        } else {
+            process.env.JWT_SECRET = originalSecret;
+        }
+    }
+});
+
+test('admin-only customer wholesale, payment status, and category endpoints reject non-admin and validate admin input', async () => {
+    const originalSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-secret';
+    const customerToken = jwt.sign({ id: 7, role: 'customer' }, process.env.JWT_SECRET);
+    const adminToken = jwt.sign({ id: 1, role: 'admin' }, process.env.JWT_SECRET);
+
+    const testApp = express();
+    testApp.use(express.json());
+    testApp.use('/customers', customersRoutes);
+    testApp.use('/orders', ordersRoutes);
+    testApp.use('/categories', categoriesRoutes);
+
+    try {
+        await withServer(testApp, async (baseUrl) => {
+            const customerForbidden = await fetch(`${baseUrl}/customers/2/wholesale`, {
+                method: 'PUT',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${customerToken}`
+                },
+                body: JSON.stringify({ wholesale_approved: true })
+            });
+            assert.equal(customerForbidden.status, 403);
+
+            const invalidType = await fetch(`${baseUrl}/customers/2/wholesale`, {
+                method: 'PUT',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({ customer_type: 'vip' })
+            });
+            assert.equal(invalidType.status, 400);
+
+            const invalidPaymentStatus = await fetch(`${baseUrl}/orders/1/payment`, {
+                method: 'PUT',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({ payment_status: 'unknown' })
+            });
+            assert.equal(invalidPaymentStatus.status, 400);
+
+            const missingCategoryName = await fetch(`${baseUrl}/categories`, {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({ name: '   ' })
+            });
+            assert.equal(missingCategoryName.status, 400);
         });
     } finally {
         if (originalSecret === undefined) {

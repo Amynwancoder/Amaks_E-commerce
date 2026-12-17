@@ -48,6 +48,10 @@ export default function AuthPage({ path, onAuthSuccess, onNavigate }) {
         throw new Error('This account is not authorized as an administrator.');
       }
 
+      if (!isRegister && !isAdminLogin && data.user?.role === 'admin') {
+        throw new Error('Invalid email or password.');
+      }
+
       if (data.token && data.user) {
         onAuthSuccess(data.token, data.user);
         const destination =

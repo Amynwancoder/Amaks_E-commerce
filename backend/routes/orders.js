@@ -15,6 +15,13 @@ const allowedStatuses = [
 ];
 
 const allowedPaymentMethods = ['bank_transfer', 'card', 'pay_on_delivery'];
+const allowedPaymentStatuses = [
+  'pending',
+  'awaiting_verification',
+  'paid',
+  'pay_on_delivery',
+  'refunded'
+];
 
 // CUSTOMER CHECKOUT - PLACE ORDER
 router.post('/', verifyToken, async (req, res) => {
@@ -317,6 +324,30 @@ router.get('/', verifyToken, adminOnly, async (req, res) => {
       ORDER BY orders.created_at DESC
     `);
 
+    if (orders.length > 0) {
+      const orderIds = orders.map((order) => order.id);
+      const [items] = await db.query(
+        `SELECT oi.order_id, oi.product_id, oi.quantity, oi.unit_price, oi.subtotal,
+                p.name AS product_name
+         FROM order_items oi
+         LEFT JOIN products p ON oi.product_id = p.id
+         WHERE oi.order_id IN (?)`,
+        [orderIds]
+      );
+
+      const itemsByOrder = new Map();
+      for (const item of items) {
+        if (!itemsByOrder.has(item.order_id)) {
+          itemsByOrder.set(item.order_id, []);
+        }
+        itemsByOrder.get(item.order_id).push(item);
+      }
+
+      for (const order of orders) {
+        order.items = itemsByOrder.get(order.id) || [];
+      }
+    }
+
     res.json({ success: true, orders });
 
   } catch (error) {
@@ -454,6 +485,42 @@ router.put('/:id/status', verifyToken, adminOnly, async (req, res) => {
     if (connection) {
       connection.release();
     }
+  }
+});
+
+// UPDATE ORDER PAYMENT STATUS - ADMIN ONLY
+router.put('/:id/payment', verifyToken, adminOnly, async (req, res) => {
+  try {
+    const { payment_status } = req.body;
+
+    if (!allowedPaymentStatuses.includes(payment_status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid payment status.'
+      });
+    }
+
+    const [result] = await db.query(
+      'UPDATE orders SET payment_status = ? WHERE id = ?',
+      [payment_status, req.params.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found.'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Payment status updated successfully.'
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 });
 
