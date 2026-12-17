@@ -12,61 +12,73 @@ export default function Navbar({
 
   return (
     <header className="navbar">
-      <div className="logo">AMAKS <span>PERFUMERY</span></div>
-
-      <nav>
-        <a href="#home">Home</a>
-        <a href="#shop">Shop</a>
-        <a href="#categories">Collections</a>
-        <a href="#contact">Contact</a>
-      </nav>
-
-      <div className="nav-actions">
-        {user ? (
-          <>
-            <span>Hi, {user.full_name.split(' ')[0]}</span>
-            <a
-              className="cart-btn"
-              href={user.role === 'admin' ? '/admin/dashboard' : '/dashboard'}
-              onClick={(e) =>
-                handleNav(
-                  e,
-                  user.role === 'admin' ? '/admin/dashboard' : '/dashboard'
-                )
-              }
-            >
-              Dashboard
-            </a>
-            <button className="cart-btn" onClick={onLogout}>Logout</button>
-          </>
-        ) : (
-          <>
-            <a
-              className="cart-btn"
-              href="/login"
-              onClick={(e) => handleNav(e, '/login')}
-            >
-              Login
-            </a>
-            <a
-              className="cart-btn"
-              href="/register"
-              onClick={(e) => handleNav(e, '/register')}
-            >
-              Register
-            </a>
-          </>
-        )}
+      <div className="navbar-inner">
         <a
-          className="admin-nav-link"
-          href="/admin/login"
-          onClick={(e) => handleNav(e, '/admin/login')}
+          href="/"
+          className="logo"
+          onClick={(e) => handleNav(e, '/')}
         >
-          Admin
+          AMAKS <span>PERFUMERY</span>
         </a>
-        <button className="cart-btn" onClick={onToggleCart}>
-          Cart ({cartCount})
-        </button>
+
+        <nav className="nav-links" aria-label="Main navigation">
+          <a href="#home">Home</a>
+          <a href="#categories">Collections</a>
+          <a href="#shop">Shop</a>
+          <a href="#contact">Contact</a>
+        </nav>
+
+        <div className="nav-actions">
+          {user ? (
+            <>
+              <span className="nav-greeting">
+                Hi, {user.full_name?.split(' ')[0] || 'Guest'}
+              </span>
+              {user.role !== 'admin' && (
+                <a
+                  className="nav-pill-btn nav-pill-outline"
+                  href="/dashboard"
+                  onClick={(e) => handleNav(e, '/dashboard')}
+                >
+                  Dashboard
+                </a>
+              )}
+              <button
+                type="button"
+                className="nav-pill-btn nav-pill-outline"
+                onClick={onLogout}
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <a
+                className="nav-pill-btn nav-pill-outline"
+                href="/login"
+                onClick={(e) => handleNav(e, '/login')}
+              >
+                Login
+              </a>
+              <a
+                className="nav-pill-btn nav-pill-outline"
+                href="/register"
+                onClick={(e) => handleNav(e, '/register')}
+              >
+                Register
+              </a>
+            </>
+          )}
+
+          <button
+            type="button"
+            className="cart-btn"
+            onClick={onToggleCart}
+            aria-label={`Open shopping cart with ${cartCount} items`}
+          >
+            Cart ({cartCount})
+          </button>
+        </div>
       </div>
     </header>
   );

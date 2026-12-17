@@ -71,6 +71,11 @@ function App() {
     setUser(nextUser);
   };
 
+  const handleUserUpdate = (nextUser) => {
+    setStoredUser(nextUser);
+    setUser(nextUser);
+  };
+
   const handleLogout = () => {
     clearAuthStorage();
     setUser(null);
@@ -83,6 +88,7 @@ function App() {
         user={user}
         onLogout={handleLogout}
         onNavigate={navigate}
+        onUserUpdate={handleUserUpdate}
       />
     );
   }
@@ -118,6 +124,7 @@ function App() {
       setCart={setCart}
       onLogout={handleLogout}
       onNavigate={navigate}
+      onUserUpdate={handleUserUpdate}
     />
   );
 }

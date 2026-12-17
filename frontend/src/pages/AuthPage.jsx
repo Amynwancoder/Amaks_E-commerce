@@ -181,14 +181,6 @@ export default function AuthPage({ path, onAuthSuccess, onNavigate }) {
             </a>
           </p>
         )}
-
-        {!isAdminLogin && (
-          <p className="admin-link">
-            <a href="/admin/login" onClick={(e) => handleNav(e, '/admin/login')}>
-              Administrator? Login here
-            </a>
-          </p>
-        )}
       </div>
     </div>
   );

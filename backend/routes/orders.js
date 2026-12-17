@@ -14,6 +14,8 @@ const allowedStatuses = [
   'cancelled'
 ];
 
+const allowedPaymentMethods = ['bank_transfer', 'card', 'pay_on_delivery'];
+
 // CUSTOMER CHECKOUT - PLACE ORDER
 router.post('/', verifyToken, async (req, res) => {
   let connection;
@@ -26,12 +28,52 @@ router.post('/', verifyToken, async (req, res) => {
       });
     }
 
-    const { items, delivery_address } = req.body;
+    const {
+      items,
+      delivery_address,
+      customer_phone,
+      payment_method = 'bank_transfer',
+      payment_reference,
+      payer_name,
+      payment_last4
+    } = req.body;
 
     if (!delivery_address || !delivery_address.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Please provide your delivery address.'
+      });
+    }
+
+    if (!allowedPaymentMethods.includes(payment_method)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a valid payment method.'
+      });
+    }
+
+    const cleanLast4 = payment_last4 ? String(payment_last4).trim() : '';
+    if (cleanLast4 && !/^\d{4}$/.test(cleanLast4)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment card last 4 digits must be 4 numbers.'
+      });
+    }
+
+    if (payment_method === 'card' && (!payer_name || !payer_name.trim() || !cleanLast4)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide cardholder name and valid card details.'
+      });
+    }
+
+    if (
+      payment_method === 'bank_transfer' &&
+      (!payer_name || !payer_name.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter the sender name for your bank transfer.'
       });
     }
 
@@ -139,15 +181,35 @@ router.post('/', verifyToken, async (req, res) => {
       );
     }
 
+    const paymentStatus =
+      payment_method === 'card'
+        ? 'paid'
+        : payment_method === 'bank_transfer'
+          ? payment_reference && payment_reference.trim()
+            ? 'awaiting_verification'
+            : 'pending'
+          : 'pay_on_delivery';
+
+    const cleanPhone = customer_phone ? String(customer_phone).trim() : null;
+    const cleanPayer = payer_name ? String(payer_name).trim() : null;
+    const cleanRef = payment_reference ? String(payment_reference).trim() : null;
+
     // Create the main order
     const [orderResult] = await connection.query(
       `INSERT INTO orders
-       (user_id, total_amount, delivery_address)
-       VALUES (?, ?, ?)`,
+       (user_id, total_amount, delivery_address, customer_phone,
+        payment_method, payment_status, payment_reference, payer_name, payment_last4)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         totalAmount.toFixed(2),
-        delivery_address.trim()
+        delivery_address.trim(),
+        cleanPhone,
+        payment_method,
+        paymentStatus,
+        cleanRef,
+        cleanPayer,
+        cleanLast4 || null
       ]
     );
 
@@ -175,7 +237,9 @@ router.post('/', verifyToken, async (req, res) => {
       success: true,
       message: 'Your order has been placed successfully!',
       orderId,
-      totalAmount
+      totalAmount,
+      paymentMethod: payment_method,
+      paymentStatus
     });
 
   } catch (error) {
@@ -200,12 +264,38 @@ router.post('/', verifyToken, async (req, res) => {
 router.get('/my-orders', verifyToken, async (req, res) => {
   try {
     const [orders] = await db.query(
-      `SELECT id, total_amount, delivery_address, order_status, created_at
+      `SELECT id, total_amount, delivery_address, customer_phone,
+              payment_method, payment_status, payment_reference, payer_name, payment_last4,
+              order_status, created_at
        FROM orders
        WHERE user_id = ?
        ORDER BY created_at DESC`,
       [req.user.id]
     );
+
+    if (orders.length > 0) {
+      const orderIds = orders.map((order) => order.id);
+      const [items] = await db.query(
+        `SELECT oi.order_id, oi.product_id, oi.quantity, oi.unit_price, oi.subtotal,
+                p.name AS product_name
+         FROM order_items oi
+         LEFT JOIN products p ON oi.product_id = p.id
+         WHERE oi.order_id IN (?)`,
+        [orderIds]
+      );
+
+      const itemsByOrder = new Map();
+      for (const item of items) {
+        if (!itemsByOrder.has(item.order_id)) {
+          itemsByOrder.set(item.order_id, []);
+        }
+        itemsByOrder.get(item.order_id).push(item);
+      }
+
+      for (const order of orders) {
+        order.items = itemsByOrder.get(order.id) || [];
+      }
+    }
 
     res.json({ success: true, orders });
   } catch (error) {

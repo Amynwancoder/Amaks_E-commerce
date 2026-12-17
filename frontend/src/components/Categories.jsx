@@ -7,28 +7,37 @@ const CATEGORY_CARDS = [
   { name: 'Gift Sets', icon: '🎁', color: 'blue', desc: 'Thoughtful fragrance gifts' }
 ];
 
-export default function Categories({ onSelectCategory }) {
+export default function Categories({ selectedCategory, onSelectCategory }) {
   return (
     <section className="categories" id="categories">
-      <h2>Explore Our Collections</h2>
-      <p>Find your signature scent.</p>
-      <div className="category-grid">
-        {CATEGORY_CARDS.map((category) => (
-          <button
-            type="button"
-            className={`category-card ${category.color}`}
-            key={category.name}
-            onClick={() => {
-              onSelectCategory(category.name);
-              document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          >
-            <span>{category.icon}</span>
-            <h3>{category.name}</h3>
-            <p>{category.desc}</p>
-            <strong>Explore Collection →</strong>
-          </button>
-        ))}
+      <div className="section-container">
+        <p className="eyebrow">CURATED CATEGORIES</p>
+        <h2>Explore Our Collections</h2>
+        <p className="section-subtitle">Find your signature scent across six distinct fragrance families.</p>
+        <div className="category-grid">
+          {CATEGORY_CARDS.map((category) => {
+            const isActive =
+              selectedCategory?.toLowerCase() === category.name.toLowerCase();
+            return (
+              <button
+                type="button"
+                className={`category-card ${category.color}${isActive ? ' active' : ''}`}
+                key={category.name}
+                onClick={() => {
+                  onSelectCategory(category.name);
+                  document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                <span className="category-icon" aria-hidden="true">
+                  {category.icon}
+                </span>
+                <h3>{category.name}</h3>
+                <p>{category.desc}</p>
+                <strong>{isActive ? 'Selected ✓' : 'Explore Collection →'}</strong>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

@@ -12,37 +12,45 @@ export default function ProductGrid({
 }) {
   return (
     <section className="featured-products" id="shop">
-      <div className="section-heading">
-        <p className="eyebrow">OUR SELECTION</p>
-        <h2>Featured Fragrances</h2>
-        <p>Discover some of our popular fragrance picks.</p>
-      </div>
+      <div className="section-container">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">OUR SELECTION</p>
+            <h2>Featured Fragrances</h2>
+            <p className="section-subtitle">
+              Discover our curated retail and wholesale fragrance picks.
+            </p>
+          </div>
 
-      {loading && <p>Loading our fragrances...</p>}
-      {error && <p>{error}</p>}
-
-      {selectedCategory && (
-        <div className="filter-heading">
-          <h3>{selectedCategory} Collection</h3>
-          <button onClick={onClearCategory}>View All Products</button>
+          {selectedCategory && (
+            <div className="filter-heading">
+              <span>Showing: <strong>{selectedCategory}</strong></span>
+              <button type="button" onClick={onClearCategory}>
+                View All Products
+              </button>
+            </div>
+          )}
         </div>
-      )}
 
-      <div className="product-grid">
-        {products.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            user={user}
-            onSelectProduct={onSelectProduct}
-            onAddToCart={onAddToCart}
-          />
-        ))}
+        {loading && <p className="status-text">Loading our fragrances...</p>}
+        {error && <p className="auth-error">{error}</p>}
+
+        <div className="product-grid">
+          {products.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              user={user}
+              onSelectProduct={onSelectProduct}
+              onAddToCart={onAddToCart}
+            />
+          ))}
+        </div>
+
+        {!loading && !error && products.length === 0 && (
+          <p className="status-text">No products available in this collection yet.</p>
+        )}
       </div>
-
-      {!loading && !error && products.length === 0 && (
-        <p>No products available yet.</p>
-      )}
     </section>
   );
 }

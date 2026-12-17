@@ -7,6 +7,25 @@ const { verifyToken } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+const ALLOWED_PAYMENT_METHODS = ['bank_transfer', 'card', 'pay_on_delivery'];
+
+function sanitizeUser(user) {
+  return {
+    id: user.id,
+    full_name: user.full_name,
+    email: user.email,
+    phone: user.phone || null,
+    role: user.role,
+    customer_type: user.customer_type,
+    wholesale_approved: Boolean(user.wholesale_approved),
+    default_delivery_address: user.default_delivery_address || '',
+    preferred_payment_method: user.preferred_payment_method || 'bank_transfer',
+    billing_name: user.billing_name || '',
+    card_last4: user.card_last4 || '',
+    card_brand: user.card_brand || ''
+  };
+}
+
 function buildAuthResponse(user) {
   if (!process.env.JWT_SECRET) {
     throw new Error('Server configuration error: JWT_SECRET is not set.');
@@ -23,14 +42,7 @@ function buildAuthResponse(user) {
 
   return {
     token,
-    user: {
-      id: user.id,
-      full_name: user.full_name,
-      email: user.email,
-      role: user.role,
-      customer_type: user.customer_type,
-      wholesale_approved: user.wholesale_approved
-    }
+    user: sanitizeUser(user)
   };
 }
 
@@ -180,7 +192,9 @@ router.post('/login', requireJwtSecret, async (req, res) => {
 router.get('/me', verifyToken, async (req, res) => {
   try {
     const [users] = await db.query(
-      `SELECT id, full_name, email, phone, role, customer_type, wholesale_approved
+      `SELECT id, full_name, email, phone, role, customer_type, wholesale_approved,
+              default_delivery_address, preferred_payment_method, billing_name,
+              card_last4, card_brand
        FROM users WHERE id = ?`,
       [req.user.id]
     );
@@ -192,11 +206,90 @@ router.get('/me', verifyToken, async (req, res) => {
       });
     }
 
-    res.json({ success: true, user: users[0] });
+    res.json({ success: true, user: sanitizeUser(users[0]) });
   } catch (error) {
     res.status(500).json({
       success: false,
       message: error.message
+    });
+  }
+});
+
+// UPDATE CUSTOMER PAYMENT & DELIVERY PROFILE
+router.put('/payment-profile', verifyToken, async (req, res) => {
+  try {
+    const {
+      phone,
+      default_delivery_address,
+      preferred_payment_method,
+      billing_name,
+      card_last4,
+      card_brand
+    } = req.body;
+
+    const method = preferred_payment_method || 'bank_transfer';
+    if (!ALLOWED_PAYMENT_METHODS.includes(method)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a valid payment method.'
+      });
+    }
+
+    const cleanLast4 = card_last4 ? String(card_last4).trim() : '';
+    if (cleanLast4 && !/^\d{4}$/.test(cleanLast4)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Card last 4 digits must be exactly 4 numbers.'
+      });
+    }
+
+    const cleanPhone = phone !== undefined ? String(phone).trim() || null : null;
+    const cleanAddress =
+      default_delivery_address !== undefined
+        ? String(default_delivery_address).trim() || null
+        : null;
+    const cleanBilling =
+      billing_name !== undefined ? String(billing_name).trim() || null : null;
+    const cleanBrand =
+      card_brand !== undefined ? String(card_brand).trim() || null : null;
+
+    await db.query(
+      `UPDATE users
+       SET phone = ?,
+           default_delivery_address = ?,
+           preferred_payment_method = ?,
+           billing_name = ?,
+           card_last4 = ?,
+           card_brand = ?
+       WHERE id = ?`,
+      [
+        cleanPhone,
+        cleanAddress,
+        method,
+        cleanBilling,
+        cleanLast4 || null,
+        cleanLast4 ? cleanBrand || 'Card' : null,
+        req.user.id
+      ]
+    );
+
+    const [users] = await db.query(
+      `SELECT id, full_name, email, phone, role, customer_type, wholesale_approved,
+              default_delivery_address, preferred_payment_method, billing_name,
+              card_last4, card_brand
+       FROM users WHERE id = ?`,
+      [req.user.id]
+    );
+
+    res.json({
+      success: true,
+      message: 'Payment & delivery information saved.',
+      user: sanitizeUser(users[0])
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Could not update payment information.'
     });
   }
 });

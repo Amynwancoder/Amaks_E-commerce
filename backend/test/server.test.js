@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const express = require('express');
+const jwt = require('jsonwebtoken');
 const db = require('../db');
 const app = require('../server');
 const authRoutes = require('../routes/auth');
+const ordersRoutes = require('../routes/orders');
 
 async function withServer(application, callback) {
     const server = application.listen(0, '127.0.0.1');
@@ -80,6 +82,98 @@ test('authentication does not query the database without JWT_SECRET', async () =
         });
     } finally {
         db.query = originalQuery;
+        if (originalSecret === undefined) {
+            delete process.env.JWT_SECRET;
+        } else {
+            process.env.JWT_SECRET = originalSecret;
+        }
+    }
+});
+
+test('payment-profile rejects invalid payment method and non-4-digit card last4', async () => {
+    const originalSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-secret';
+    const token = jwt.sign({ id: 7, role: 'customer' }, process.env.JWT_SECRET);
+
+    const authApp = express();
+    authApp.use(express.json());
+    authApp.use('/', authRoutes);
+
+    try {
+        await withServer(authApp, async (baseUrl) => {
+            const badMethod = await fetch(`${baseUrl}/payment-profile`, {
+                method: 'PUT',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ preferred_payment_method: 'crypto' })
+            });
+            assert.equal(badMethod.status, 400);
+
+            const badLast4 = await fetch(`${baseUrl}/payment-profile`, {
+                method: 'PUT',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    preferred_payment_method: 'card',
+                    card_last4: '12ab'
+                })
+            });
+            assert.equal(badLast4.status, 400);
+        });
+    } finally {
+        if (originalSecret === undefined) {
+            delete process.env.JWT_SECRET;
+        } else {
+            process.env.JWT_SECRET = originalSecret;
+        }
+    }
+});
+
+test('orders checkout validates payment method and required card/transfer payer info', async () => {
+    const originalSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-secret';
+    const token = jwt.sign({ id: 7, role: 'customer' }, process.env.JWT_SECRET);
+
+    const orderApp = express();
+    orderApp.use(express.json());
+    orderApp.use('/', ordersRoutes);
+
+    try {
+        await withServer(orderApp, async (baseUrl) => {
+            const missingPayer = await fetch(`${baseUrl}/`, {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    delivery_address: '12 Admiralty Way, Lekki',
+                    payment_method: 'bank_transfer',
+                    items: [{ product_id: 1, quantity: 1 }]
+                })
+            });
+            assert.equal(missingPayer.status, 400);
+
+            const missingCardLast4 = await fetch(`${baseUrl}/`, {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    delivery_address: '12 Admiralty Way, Lekki',
+                    payment_method: 'card',
+                    payer_name: 'Ada Obi',
+                    items: [{ product_id: 1, quantity: 1 }]
+                })
+            });
+            assert.equal(missingCardLast4.status, 400);
+        });
+    } finally {
         if (originalSecret === undefined) {
             delete process.env.JWT_SECRET;
         } else {

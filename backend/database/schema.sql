@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS users (
   role ENUM('customer', 'admin') NOT NULL DEFAULT 'customer',
   customer_type ENUM('retail', 'wholesale') NOT NULL DEFAULT 'retail',
   wholesale_approved BOOLEAN NOT NULL DEFAULT FALSE,
+  default_delivery_address TEXT NULL,
+  preferred_payment_method VARCHAR(40) NOT NULL DEFAULT 'bank_transfer',
+  billing_name VARCHAR(150) NULL,
+  card_last4 VARCHAR(4) NULL,
+  card_brand VARCHAR(30) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -49,6 +54,12 @@ CREATE TABLE IF NOT EXISTS orders (
   user_id INT NOT NULL,
   total_amount DECIMAL(12, 2) NOT NULL,
   delivery_address TEXT NOT NULL,
+  customer_phone VARCHAR(30) NULL,
+  payment_method VARCHAR(40) NOT NULL DEFAULT 'bank_transfer',
+  payment_status VARCHAR(40) NOT NULL DEFAULT 'pending',
+  payment_reference VARCHAR(120) NULL,
+  payer_name VARCHAR(150) NULL,
+  payment_last4 VARCHAR(4) NULL,
   order_status ENUM('pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled') NOT NULL DEFAULT 'pending',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_orders_user

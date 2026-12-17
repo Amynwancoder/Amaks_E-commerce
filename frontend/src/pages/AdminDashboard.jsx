@@ -472,7 +472,15 @@ export default function AdminDashboard({ user, onLogout, onNavigate }) {
                     <h3>Order #{order.id}</h3>
                     <p>Customer: {order.full_name}</p>
                     <p>Email: {order.email}</p>
-                    <p>Phone: {order.phone || 'Not provided'}</p>
+                    <p>Phone: {order.customer_phone || order.phone || 'Not provided'}</p>
+                    <p>Delivery Address: {order.delivery_address}</p>
+                    <p>
+                      Payment: {order.payment_method || 'bank_transfer'} ({order.payment_status || 'pending'})
+                      {order.payment_last4 ? ` •••• ${order.payment_last4}` : ''}
+                    </p>
+                    {order.payment_reference && (
+                      <p>Reference: {order.payment_reference}</p>
+                    )}
                     <p>Total: {formatNaira(order.total_amount)}</p>
                     <p>Date: {new Date(order.created_at).toLocaleDateString()}</p>
                   </div>

@@ -4,33 +4,75 @@ export default function ProductModal({ product, user, onClose, onAddToCart }) {
   if (!product) return null;
 
   const unitPrice = getEffectivePrice(product, user);
+  const stock = Number(product.stock_quantity ?? 0);
+  const inStock = stock > 0;
 
   return (
-    <div className="product-modal">
+    <div
+      className="product-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="product-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="product-modal-content">
-        <button className="modal-close" onClick={onClose}>
+        <button
+          type="button"
+          className="modal-close"
+          onClick={onClose}
+          aria-label="Close product details"
+        >
           ✕
         </button>
 
-        {product.image_url && (
-          <img src={product.image_url} alt={product.name} />
+        {product.image_url ? (
+          <div className="modal-image-wrap">
+            <img src={product.image_url} alt={product.name} />
+          </div>
+        ) : (
+          <div className="modal-image-wrap modal-image-placeholder">
+            <span>{product.brand || 'AMAKS PERFUMERY'}</span>
+          </div>
         )}
 
-        <h2>{product.name}</h2>
-        <p>{product.description}</p>
-        <p>Category: {product.category_name}</p>
-        <p>Size: {product.size || 'Not specified'}</p>
-        <h3>{formatNaira(unitPrice)}</h3>
+        <div className="modal-details">
+          <span className="product-category-pill">
+            {product.category_name || 'Fragrance'}
+          </span>
+          <h2 id="product-modal-title">{product.name}</h2>
+          <p className="modal-description">{product.description}</p>
 
-        <button
-          className="add-cart-btn"
-          onClick={() => {
-            onAddToCart(product);
-            onClose();
-          }}
-        >
-          Add to Cart
-        </button>
+          <div className="modal-specs">
+            <div>
+              <span>Brand</span>
+              <strong>{product.brand || 'Amaks Perfumery'}</strong>
+            </div>
+            <div>
+              <span>Size</span>
+              <strong>{product.size || 'Standard'}</strong>
+            </div>
+            <div>
+              <span>Availability</span>
+              <strong>{inStock ? `${stock} available` : 'Out of stock'}</strong>
+            </div>
+          </div>
+
+          <h3 className="modal-price">{formatNaira(unitPrice)}</h3>
+
+          <button
+            type="button"
+            className="add-cart-btn modal-add-btn"
+            disabled={!inStock}
+            onClick={() => {
+              onAddToCart(product);
+              onClose();
+            }}
+          >
+            {inStock ? 'Add to Cart' : 'Out of Stock'}
+          </button>
+        </div>
       </div>
     </div>
   );
